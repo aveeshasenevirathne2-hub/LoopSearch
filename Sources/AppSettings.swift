@@ -507,7 +507,7 @@ enum AIService {
                 ]
             ],
             "generationConfig": [
-                "maxOutputTokens": 160,
+                "maxOutputTokens": (userQuery?.isEmpty == false) ? 360 : 200,
                 "temperature": 0.0
             ]
         ]

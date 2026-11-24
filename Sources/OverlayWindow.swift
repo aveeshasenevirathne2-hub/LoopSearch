@@ -3396,6 +3396,25 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
     private var shimmerLayer = CAGradientLayer()
     private var loadingFallbackTask: Task<Void, Never>?
 
+    // MARK: - AI Pack state & UI refs
+    private var aiPackState = AIPackPanelState()
+    private var aiPackCard: LiquidGlassSurfaceView?
+    private var aiPackIconRef: NSImageView?
+    private var aiPackResultLabel: NSTextField?
+    private var aiPackHeaderLabel: NSTextField?
+    private var aiPackSpinner: NSProgressIndicator?
+    private var aiPackCopyButton: LiquidGlassButton?
+    private var aiPackDismissButton: LiquidGlassButton?
+    private var aiPackPaletteRowRef: NSStackView?
+    private var aiPackActionBtn: LiquidGlassButton?
+    private var aiPackActionBtnOnAction: (() -> Void)?
+    // AI Pack action chips
+    private var fontChip: LiquidGlassButton!
+    private var paletteChip: LiquidGlassButton!
+    private var codeChip: LiquidGlassButton!
+    private var markdownChip: LiquidGlassButton!
+    private var askAnythingField: NSTextField?
+
     private var isEffectiveDarkMode: Bool {
         switch AppSettings.shared.theme {
         case .dark:
@@ -3423,6 +3442,7 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
     }
 
     func prepareForClose() {
+        aiPackState.cancel()
         loadingFallbackTask?.cancel()
         aiStreamingTask?.cancel()
         stopLoaderAnimations()
@@ -4172,6 +4192,20 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
         }
         copyTSVChip.isHidden = true
 
+        // AI Pack Chips
+        fontChip = makeGlassChip(title: "Find Font", symbol: "textformat") { [weak self] in
+            self?.handleAIPackTrigger(feature: .font)
+        }
+        paletteChip = makeGlassChip(title: "Palette", symbol: "paintpalette.fill") { [weak self] in
+            self?.handleAIPackTrigger(feature: .colorPalette)
+        }
+        codeChip = makeGlassChip(title: "Code Detective", symbol: "curlybraces") { [weak self] in
+            self?.handleAIPackTrigger(feature: .codeDetective)
+        }
+        markdownChip = makeGlassChip(title: "Markdown", symbol: "arrow.down.doc") { [weak self] in
+            self?.handleAIPackTrigger(feature: .markdown)
+        }
+
         let overviewJumpBtn = makeGlassChip(title: "Overview", symbol: "doc.text.magnifyingglass") { [weak self] in
             self?.scrollWebResults(toVisualMatches: false)
         }
@@ -4183,6 +4217,10 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
             searchActionBtn,
             openLinkChip,
             mathResultChip,
+            fontChip,
+            paletteChip,
+            codeChip,
+            markdownChip,
             addContactChip,
             addCalendarChip,
             copyTSVChip,
@@ -4320,7 +4358,7 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
         followUpField.focusRingType = .none
         followUpField.font = .systemFont(ofSize: 12.0, weight: .regular)
         followUpField.textColor = .labelColor
-        followUpField.placeholderString = "Ask a follow-up question…"
+        followUpField.placeholderString = "Ask anything about this screen…"
         followUpField.target = self
         followUpField.action = #selector(handleFollowUpSubmit)
 
@@ -4362,6 +4400,143 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
         aiAnswerCard.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
         aiAnswerCard.setContentCompressionResistancePriority(.required, for: .vertical)
         refreshAnswerCardChrome()
+
+        // 4b. AI Pack Card (Font Detective, Palette, Code Detective, Markdown)
+        let packCard = LiquidGlassSurfaceView(
+            cornerRadius: 14,
+            style: .regular,
+            tintColor: NSColor(red: 0.16, green: 0.40, blue: 0.94, alpha: 0.16),
+            lightTintColor: NSColor(red: 0.22, green: 0.46, blue: 0.96, alpha: 0.10)
+        )
+        packCard.translatesAutoresizingMaskIntoConstraints = false
+        packCard.isHidden = true
+        self.aiPackCard = packCard
+
+        let packIcon = NSImageView()
+        packIcon.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        packIcon.contentTintColor = .systemBlue
+        packIcon.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            packIcon.widthAnchor.constraint(equalToConstant: 16),
+            packIcon.heightAnchor.constraint(equalToConstant: 16)
+        ])
+        self.aiPackIconRef = packIcon
+
+        let packHeader = NSTextField(labelWithString: "AI Pack")
+        packHeader.font = .systemFont(ofSize: 12.0, weight: .semibold)
+        packHeader.textColor = .labelColor
+        self.aiPackHeaderLabel = packHeader
+
+        let packSpinner = NSProgressIndicator()
+        packSpinner.style = .spinning
+        packSpinner.controlSize = .small
+        packSpinner.isDisplayedWhenStopped = false
+        packSpinner.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            packSpinner.widthAnchor.constraint(equalToConstant: 14),
+            packSpinner.heightAnchor.constraint(equalToConstant: 14)
+        ])
+        self.aiPackSpinner = packSpinner
+
+        let packSpacer = NSView()
+        packSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let packActionBtn = LiquidGlassButton(
+            symbol: "arrow.up.right.square",
+            symbolPointSize: 10.0,
+            symbolWeight: .medium,
+            title: "Action",
+            tooltip: "Action",
+            height: 22,
+            minWidth: 50,
+            style: .regular,
+            foregroundColor: .labelColor,
+            font: .systemFont(ofSize: 10.5, weight: .medium)
+        ) { [weak self] in
+            self?.aiPackActionBtnOnAction?()
+        }
+        packActionBtn.isHidden = true
+        self.aiPackActionBtn = packActionBtn
+
+        let packCopyBtn = LiquidGlassButton(
+            symbol: "doc.on.doc",
+            symbolPointSize: 10.0,
+            symbolWeight: .medium,
+            title: "Copy",
+            tooltip: "Copy Result",
+            height: 22,
+            minWidth: 50,
+            style: .regular,
+            foregroundColor: .labelColor,
+            font: .systemFont(ofSize: 10.5, weight: .medium)
+        ) { [weak self] in
+            self?.handleCopyAIPackResult()
+        }
+        self.aiPackCopyButton = packCopyBtn
+
+        let packDismissBtn = LiquidGlassButton(
+            symbol: "xmark",
+            symbolPointSize: 9.0,
+            symbolWeight: .semibold,
+            title: "",
+            tooltip: "Close",
+            fixedSize: CGSize(width: 22, height: 22),
+            style: .regular,
+            foregroundColor: .secondaryLabelColor
+        ) { [weak self] in
+            self?.dismissAIPackCard()
+        }
+        self.aiPackDismissButton = packDismissBtn
+
+        let packHeaderStack = NSStackView(views: [
+            packIcon,
+            packHeader,
+            packSpinner,
+            packSpacer,
+            packActionBtn,
+            packCopyBtn,
+            packDismissBtn
+        ])
+        packHeaderStack.orientation = .horizontal
+        packHeaderStack.alignment = .centerY
+        packHeaderStack.spacing = 6
+        packHeaderStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let packResultLabel = NSTextField(wrappingLabelWithString: "")
+        packResultLabel.font = .systemFont(ofSize: 12.0, weight: .regular)
+        packResultLabel.textColor = .labelColor
+        packResultLabel.isSelectable = true
+        packResultLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.aiPackResultLabel = packResultLabel
+
+        let paletteRow = NSStackView()
+        paletteRow.orientation = .horizontal
+        paletteRow.alignment = .centerY
+        paletteRow.spacing = 8
+        paletteRow.isHidden = true
+        paletteRow.translatesAutoresizingMaskIntoConstraints = false
+        self.aiPackPaletteRowRef = paletteRow
+
+        let packBodyStack = NSStackView(views: [packHeaderStack, packResultLabel, paletteRow])
+        packBodyStack.orientation = .vertical
+        packBodyStack.alignment = .leading
+        packBodyStack.spacing = 8
+        packBodyStack.translatesAutoresizingMaskIntoConstraints = false
+        packCard.contentContainer.addSubview(packBodyStack)
+
+        NSLayoutConstraint.activate([
+            packHeaderStack.widthAnchor.constraint(equalTo: packBodyStack.widthAnchor),
+            packResultLabel.widthAnchor.constraint(equalTo: packBodyStack.widthAnchor),
+            paletteRow.widthAnchor.constraint(equalTo: packBodyStack.widthAnchor),
+            packBodyStack.leadingAnchor.constraint(equalTo: packCard.contentContainer.leadingAnchor, constant: 10),
+            packBodyStack.trailingAnchor.constraint(equalTo: packCard.contentContainer.trailingAnchor, constant: -10),
+            packBodyStack.topAnchor.constraint(equalTo: packCard.contentContainer.topAnchor, constant: 8),
+            packBodyStack.bottomAnchor.constraint(equalTo: packCard.contentContainer.bottomAnchor, constant: -8)
+        ])
+
+        rootStack.addArrangedSubview(packCard)
+        packCard.widthAnchor.constraint(equalTo: rootStack.widthAnchor).isActive = true
+        packCard.setContentCompressionResistancePriority(.required, for: .vertical)
 
         answerContextCard = LiquidGlassSurfaceView(
             cornerRadius: 14,
@@ -4837,6 +5012,11 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
             snippetCopyButton.isHidden = true
             snippetRowRef.isHidden = false
             translateActionBtn.isHidden = true
+            fontChip?.isHidden = true
+            paletteChip?.isHidden = true
+            codeChip?.isHidden = true
+            markdownChip?.isHidden = true
+            aiPackCard?.isHidden = true
             openLinkChip.isHidden = true
             mathResultChip.isHidden = true
             colorHexChip.isHidden = true
@@ -4897,6 +5077,14 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
 
         // QR / URL chip
         openLinkChip.isHidden = (currentURL == nil)
+
+        // AI Pack Chips
+        fontChip?.isHidden = !hasRecognizedText
+        paletteChip?.isHidden = false
+        codeChip?.isHidden = false
+        markdownChip?.isHidden = !hasRecognizedText
+        aiPackCard?.isHidden = true
+
         relayoutActionChips()
 
         let rawText = result.text.isEmpty
@@ -5700,6 +5888,241 @@ private final class GoogleResultsSheetView: NSView, WKNavigationDelegate, WKUIDe
             font: .systemFont(ofSize: 11, weight: .medium),
             onAction: action
         )
+    }
+
+    // MARK: - AI Pack Handlers
+
+    func handleAIPackTrigger(feature: AIPackPanelState.ActiveFeature) {
+        let apiKey = KeychainHelper.loadAPIKey()
+        guard !apiKey.isEmpty else {
+            onShowToast("Gemini API key required for AI Pack — open Settings to add it")
+            return
+        }
+
+        switch feature {
+        case .font:
+            aiPackHeaderLabel?.stringValue = "Font Detective"
+            aiPackIconRef?.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: nil)
+            aiPackResultLabel?.stringValue = "Analyzing typography and matching fonts…"
+        case .colorPalette:
+            aiPackHeaderLabel?.stringValue = "Color Palette"
+            aiPackIconRef?.image = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: nil)
+            aiPackResultLabel?.stringValue = "Extracting harmonious color palette…"
+        case .codeDetective:
+            aiPackHeaderLabel?.stringValue = "Code Detective"
+            aiPackIconRef?.image = NSImage(systemSymbolName: "curlybraces", accessibilityDescription: nil)
+            aiPackResultLabel?.stringValue = "Analyzing code, explaining logic, & finding bugs…"
+        case .markdown:
+            aiPackHeaderLabel?.stringValue = "Markdown Preview"
+            aiPackIconRef?.image = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: nil)
+            aiPackResultLabel?.stringValue = "Converting screen content to clean Markdown…"
+        case .askAnything, .none:
+            break
+        }
+
+        aiPackPaletteRowRef?.subviews.forEach { $0.removeFromSuperview() }
+        aiPackPaletteRowRef?.isHidden = true
+        aiPackActionBtn?.isHidden = true
+        aiPackSpinner?.isHidden = false
+        aiPackSpinner?.startAnimation(nil)
+
+        if let card = aiPackCard {
+            AppleMotion.animateVisibility(card, visible: true, scale: 0.96, duration: 0.22)
+        }
+
+        let ocr = currentText.isEmpty ? currentPreviewText : currentText
+        aiPackState.runFeature(
+            feature,
+            image: croppedCGImage,
+            ocrText: ocr,
+            apiKey: apiKey
+        ) { [weak self] in
+            self?.renderAIPackResult()
+        }
+    }
+
+    private func renderAIPackResult() {
+        aiPackSpinner?.stopAnimation(nil)
+        aiPackSpinner?.isHidden = true
+
+        switch aiPackState.activeFeature {
+        case .font:
+            if let font = aiPackState.fontResult {
+                var lines = ["Primary: \(font.primaryFont) (\(font.style.isEmpty ? "Regular" : font.style)) · \(font.category) [\(font.confidence) confidence]"]
+                if !font.alternatives.isEmpty {
+                    lines.append("Free Alternatives: \(font.alternatives.joined(separator: ", "))")
+                }
+                aiPackResultLabel?.stringValue = lines.joined(separator: "\n")
+                if let gf = font.googleFontsURL {
+                    aiPackActionBtn?.title = "Google Fonts"
+                    aiPackActionBtn?.updateSymbol("arrow.up.right.square", pointSize: 10.0, weight: .medium)
+                    aiPackActionBtn?.isHidden = false
+                    aiPackActionBtnOnAction = { [weak self] in
+                        self?.onOpenExternalURL(gf)
+                    }
+                } else {
+                    aiPackActionBtn?.isHidden = true
+                }
+            } else {
+                aiPackResultLabel?.stringValue = aiPackState.resultText.isEmpty ? "No font detected" : aiPackState.resultText
+                aiPackActionBtn?.isHidden = true
+            }
+            aiPackPaletteRowRef?.isHidden = true
+
+        case .colorPalette:
+            if let pal = aiPackState.paletteResult, !pal.swatches.isEmpty {
+                aiPackResultLabel?.stringValue = pal.description.isEmpty ? "\(pal.swatches.count) colors extracted" : "\(pal.description) • Tap swatch to copy"
+                aiPackPaletteRowRef?.subviews.forEach { $0.removeFromSuperview() }
+                for swatch in pal.swatches {
+                    let swatchView = makePaletteSwatchView(swatch: swatch)
+                    aiPackPaletteRowRef?.addArrangedSubview(swatchView)
+                }
+                aiPackPaletteRowRef?.isHidden = false
+                aiPackActionBtn?.isHidden = true
+            } else {
+                aiPackResultLabel?.stringValue = aiPackState.resultText.isEmpty ? "No palette extracted" : aiPackState.resultText
+                aiPackPaletteRowRef?.isHidden = true
+                aiPackActionBtn?.isHidden = true
+            }
+
+        case .codeDetective:
+            if let code = aiPackState.codeResult {
+                var parts: [String] = []
+                let complexityStr = code.complexity.isEmpty ? "" : " · \(code.complexity)"
+                parts.append("[\(code.language)\(complexityStr)]\n\(code.explanation)")
+                if !code.possibleBugs.isEmpty {
+                    parts.append("⚠️ Detected Bugs / Issues:\n• " + code.possibleBugs.joined(separator: "\n• "))
+                }
+                if let fix = code.suggestedFix {
+                    parts.append("💡 Suggested Fix:\n\(fix)")
+                }
+                aiPackResultLabel?.stringValue = parts.joined(separator: "\n\n")
+            } else {
+                aiPackResultLabel?.stringValue = aiPackState.resultText.isEmpty ? "No code issues detected" : aiPackState.resultText
+            }
+            aiPackPaletteRowRef?.isHidden = true
+            aiPackActionBtn?.isHidden = true
+
+        case .markdown:
+            let countStr = (aiPackState.markdownResult?.elementCount ?? 0) > 0 ? " (\(aiPackState.markdownResult!.elementCount) elements)" : ""
+            aiPackHeaderLabel?.stringValue = "Markdown Export\(countStr)"
+            aiPackResultLabel?.stringValue = aiPackState.resultText
+            aiPackPaletteRowRef?.isHidden = true
+            aiPackActionBtn?.isHidden = true
+
+        case .askAnything:
+            aiPackHeaderLabel?.stringValue = "AI Answer"
+            aiPackResultLabel?.stringValue = aiPackState.resultText
+            aiPackPaletteRowRef?.isHidden = true
+            aiPackActionBtn?.isHidden = true
+
+        case .none:
+            aiPackCard?.isHidden = true
+        }
+    }
+
+    private func makePaletteSwatchView(swatch: ColorPaletteResult.Swatch) -> NSView {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
+
+        let colorBox = NSView()
+        colorBox.wantsLayer = true
+        colorBox.layer?.cornerRadius = 6
+        colorBox.layer?.cornerCurve = .continuous
+        let r = CGFloat(swatch.rgb.r) / 255.0
+        let g = CGFloat(swatch.rgb.g) / 255.0
+        let b = CGFloat(swatch.rgb.b) / 255.0
+        colorBox.layer?.backgroundColor = NSColor(srgbRed: r, green: g, blue: b, alpha: 1.0).cgColor
+        colorBox.layer?.borderColor = NSColor.white.withAlphaComponent(0.20).cgColor
+        colorBox.layer?.borderWidth = 1.0
+        colorBox.translatesAutoresizingMaskIntoConstraints = false
+
+        let hexLabel = NSTextField(labelWithString: swatch.hex)
+        hexLabel.font = .monospacedSystemFont(ofSize: 9.0, weight: .medium)
+        hexLabel.textColor = .secondaryLabelColor
+        hexLabel.alignment = .center
+        hexLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(colorBox)
+        container.addSubview(hexLabel)
+
+        NSLayoutConstraint.activate([
+            container.widthAnchor.constraint(equalToConstant: 44),
+            colorBox.topAnchor.constraint(equalTo: container.topAnchor),
+            colorBox.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            colorBox.widthAnchor.constraint(equalToConstant: 40),
+            colorBox.heightAnchor.constraint(equalToConstant: 24),
+            hexLabel.topAnchor.constraint(equalTo: colorBox.bottomAnchor, constant: 2),
+            hexLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            hexLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            hexLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+
+        let click = NSClickGestureRecognizer(target: self, action: #selector(handleSwatchClick(_:)))
+        container.addGestureRecognizer(click)
+        container.toolTip = "\(swatch.name) (\(swatch.hex)) — Click to copy"
+        return container
+    }
+
+    @objc private func handleSwatchClick(_ gesture: NSClickGestureRecognizer) {
+        guard let container = gesture.view,
+              let hexLabel = container.subviews.compactMap({ $0 as? NSTextField }).first else { return }
+        let hex = hexLabel.stringValue
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(hex, forType: .string)
+        onShowToast("Copied \(hex) to clipboard")
+    }
+
+    private func handleCopyAIPackResult() {
+        var copyString = ""
+        switch aiPackState.activeFeature {
+        case .font:
+            if let f = aiPackState.fontResult {
+                copyString = "\(f.primaryFont) (\(f.style)) - \(f.category)"
+                if !f.alternatives.isEmpty {
+                    copyString += "\nAlternatives: \(f.alternatives.joined(separator: ", "))"
+                }
+            } else {
+                copyString = aiPackState.resultText
+            }
+        case .colorPalette:
+            if let p = aiPackState.paletteResult {
+                copyString = p.swatches.map { "\($0.name): \($0.hex)" }.joined(separator: "\n")
+            } else {
+                copyString = aiPackState.resultText
+            }
+        case .codeDetective:
+            if let c = aiPackState.codeResult {
+                copyString = "[\(c.language)]\n\(c.explanation)"
+                if let fix = c.suggestedFix {
+                    copyString += "\n\nFix:\n\(fix)"
+                }
+            } else {
+                copyString = aiPackState.resultText
+            }
+        case .markdown:
+            copyString = aiPackState.resultText
+        case .askAnything:
+            copyString = aiPackState.resultText
+        case .none:
+            break
+        }
+        guard !copyString.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(copyString, forType: .string)
+        aiPackCopyButton?.title = "Copied!"
+        onShowToast("Copied to clipboard")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            self?.aiPackCopyButton?.title = "Copy"
+        }
+    }
+
+    private func dismissAIPackCard() {
+        aiPackState.cancel()
+        if let card = aiPackCard {
+            AppleMotion.animateVisibility(card, visible: false, scale: 0.96, duration: 0.18)
+        }
     }
 }
 
