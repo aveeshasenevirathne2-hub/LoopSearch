@@ -1458,7 +1458,7 @@ final class AppUpdateChecker {
     private var progressPanel: UpdateProgressWindow?
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.3"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.4"
     }
 
     private struct GitHubRelease: Decodable {
