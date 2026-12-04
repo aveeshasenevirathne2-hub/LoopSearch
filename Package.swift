@@ -9,9 +9,15 @@ let package = Package(
     products: [
         .executable(name: "CircleToSearch", targets: ["CircleToSearch"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/TelemetryDeck/SwiftSDK", from: "2.0.0")
+    ],
     targets: [
         .executableTarget(
             name: "CircleToSearch",
+            dependencies: [
+                .product(name: "TelemetryDeck", package: "SwiftSDK")
+            ],
             path: "Sources",
             linkerSettings: [
                 .linkedFramework("AppKit"),

@@ -563,7 +563,7 @@ final class AppSettings {
         static let hideDockIcon = "hide_dock_icon"
         static let autoCheckForUpdates = "auto_check_for_updates"
         static let hasShownFirstToolbarHint = "has_shown_first_toolbar_hint"
-        static let hasCompletedOnboarding = "has_completed_onboarding"
+        static let hasCompletedOnboarding = "has_completed_onboarding_v2"
         static let hasSeenHowToUseGuide = "has_seen_how_to_use_guide"
         static let searchUsageCount = "search_usage_count"
         static let lastFeedbackPromptUsageCount = "last_feedback_prompt_usage_count"
@@ -576,6 +576,8 @@ final class AppSettings {
     static let githubRepoURL = URL(string: "https://github.com/aveeshasenevirathne2-hub/LoopSearch")!
     static let githubIssuesNewURL = URL(string: "https://github.com/aveeshasenevirathne2-hub/LoopSearch/issues/new")!
     static let xProfileURL = URL(string: "https://x.com/AveeshaSen")!
+    static let discordCommunityURL = URL(string: "https://discord.gg/zWd5yA4Axu")!
+    static let telegramCommunityURL = URL(string: "https://t.me/loopsearch")!
 
     var selectionMode: SelectionMode {
         didSet {

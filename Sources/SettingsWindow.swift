@@ -1,4 +1,5 @@
 import Cocoa
+import QuartzCore
 
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
@@ -73,6 +74,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         rootView?.cancelShortcutRecording()
+        window?.contentView = nil
+        rootView = nil
+        window = nil
     }
 }
 
@@ -158,7 +162,27 @@ private func makeSupportButtonsRow(compact: Bool) -> NSStackView {
         FeedbackWindowController.shared.show(isAutomaticMilestone: false)
     }
 
-    let buttonsRow = NSStackView(views: [xBtn, starBtn, rateBtn])
+    func communityButton(_ symbol: String, _ title: String, _ url: URL, _ color: NSColor) -> LiquidGlassButton {
+        LiquidGlassButton(
+            symbol: symbol,
+            symbolPointSize: 9.5,
+            symbolWeight: .semibold,
+            title: title,
+            tooltip: "Open \(title)",
+            height: compact ? 24 : 25,
+            style: .clear,
+            foregroundColor: color,
+            font: .systemFont(ofSize: 10.5, weight: .semibold)
+        ) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    var views: [NSView] = [xBtn, starBtn, rateBtn]
+    if !compact {
+        views.insert(communityButton("paperplane.fill", "Telegram", AppSettings.telegramCommunityURL, NSColor(red: 0.31, green: 0.78, blue: 1.0, alpha: 0.98)), at: 1)
+        views.insert(communityButton("bubble.left.and.bubble.right.fill", "Discord", AppSettings.discordCommunityURL, NSColor(red: 0.70, green: 0.73, blue: 1.0, alpha: 0.98)), at: 2)
+    }
+    let buttonsRow = NSStackView(views: views)
     buttonsRow.orientation = .horizontal
     buttonsRow.alignment = .centerY
     buttonsRow.spacing = 6
@@ -173,7 +197,7 @@ private func makeCreatorSupportCard(compact: Bool) -> NSView {
     title.font = .systemFont(ofSize: compact ? 12 : 12.5, weight: .semibold)
     title.textColor = .labelColor
 
-    let subtitle = NSTextField(labelWithString: "Enjoying LoopSearch? Follow updates, star on GitHub, or rate & suggest features.")
+    let subtitle = NSTextField(labelWithString: "Follow, join the community, or rate & suggest features.")
     subtitle.font = .systemFont(ofSize: 10.5, weight: .regular)
     subtitle.textColor = .secondaryLabelColor
     subtitle.lineBreakMode = .byTruncatingTail
@@ -473,21 +497,7 @@ private final class SettingsContentView: NSView {
             symbolPointSize: 10.5,
             symbolWeight: .semibold,
             title: "Guide",
-            tooltip: "Open quick How-to-Use guide",
-            height: 26,
-            style: .clear,
-            foregroundColor: .labelColor,
-            font: .systemFont(ofSize: 11, weight: .medium)
-        ) {
-            HowToUseWindowController.shared.show()
-        }
-
-        let welcomeBtn = LiquidGlassButton(
-            symbol: "sparkles",
-            symbolPointSize: 10.5,
-            symbolWeight: .semibold,
-            title: "Setup",
-            tooltip: "Open 3-Step Welcome Setup",
+            tooltip: "Open the Guide & Setup walkthrough",
             height: 26,
             style: .clear,
             foregroundColor: .labelColor,
@@ -525,7 +535,6 @@ private final class SettingsContentView: NSView {
 
         let topActionsGroup = LiquidGlassGroupView(spacing: 6)
         topActionsGroup.stackView.addArrangedSubview(howToUseBtn)
-        topActionsGroup.stackView.addArrangedSubview(welcomeBtn)
         topActionsGroup.stackView.addArrangedSubview(updatesBtn)
         topActionsGroup.stackView.addArrangedSubview(aboutBtn)
 
@@ -595,8 +604,8 @@ private final class SettingsContentView: NSView {
         mainStack.addArrangedSubview(updateBannerCard)
         updateBannerCard.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
 
-        // SECTION 0: GOOGLE ACCOUNT
-        addSectionHeader("GOOGLE ACCOUNT", to: mainStack)
+        // SECTION 0: ACCOUNT & PRIVACY
+        addSectionHeader("ACCOUNT & PRIVACY", to: mainStack)
         let accountCard = makeGoogleAccountCard()
         mainStack.addArrangedSubview(accountCard)
         accountCard.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
@@ -1022,21 +1031,21 @@ private final class SettingsContentView: NSView {
             authAvatarView.bottomAnchor.constraint(equalTo: avatarBox.bottomAnchor)
         ])
 
-        authNameLabel = NSTextField(labelWithString: "Google Sign-In Required")
+        authNameLabel = NSTextField(labelWithString: "Local-first LoopSearch")
         authNameLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         authNameLabel.textColor = .labelColor
         authNameLabel.lineBreakMode = .byTruncatingTail
 
-        authStatusLabel = NSTextField(labelWithString: "Required")
+        authStatusLabel = NSTextField(labelWithString: "Ready")
         authStatusLabel.font = .systemFont(ofSize: 10.5, weight: .bold)
-        authStatusLabel.textColor = .systemOrange
+        authStatusLabel.textColor = .systemGreen
 
         let nameRow = NSStackView(views: [authNameLabel, authStatusLabel])
         nameRow.orientation = .horizontal
         nameRow.alignment = .firstBaseline
         nameRow.spacing = 8
 
-        authDetailLabel = NSTextField(labelWithString: "Sign in with Google to use LoopSearch.")
+        authDetailLabel = NSTextField(labelWithString: "No account is required. Capture and OCR run directly on your Mac.")
         authDetailLabel.font = .systemFont(ofSize: 11, weight: .regular)
         authDetailLabel.textColor = .secondaryLabelColor
         authDetailLabel.lineBreakMode = .byTruncatingMiddle
@@ -1052,8 +1061,8 @@ private final class SettingsContentView: NSView {
             symbol: "person.crop.circle.badge.checkmark",
             symbolPointSize: 10.5,
             symbolWeight: .semibold,
-            title: "Sign in with Google",
-            tooltip: "Sign in with your Google account",
+            title: "Open Guide",
+            tooltip: "Open the LoopSearch quick guide",
             height: 26,
             minWidth: 140,
             style: .clear,
@@ -1062,30 +1071,22 @@ private final class SettingsContentView: NSView {
             foregroundColor: .white,
             font: .systemFont(ofSize: 11, weight: .semibold)
         ) {
-            let auth = FirebaseAuthService.shared
-            if auth.isSigningIn {
-                auth.cancelSignIn()
-                return
-            }
-            Task { @MainActor in
-                _ = await FirebaseAuthService.shared.signInWithGoogle()
-            }
+            OnboardingWindowController.shared.show()
         }
 
         authSignOutBtn = LiquidGlassButton(
             symbol: "rectangle.portrait.and.arrow.right",
             symbolPointSize: 10,
             symbolWeight: .medium,
-            title: "Sign Out",
-            tooltip: "Sign out of Google Account",
+            title: "Privacy",
+            tooltip: "Review LoopSearch privacy details",
             height: 26,
             minWidth: 82,
             style: .clear,
             foregroundColor: .secondaryLabelColor,
             font: .systemFont(ofSize: 11, weight: .medium)
         ) {
-            FirebaseAuthService.shared.signOut()
-            OnboardingWindowController.shared.show()
+            AboutWindowController.shared.show()
         }
 
         authPrimaryBtn.setContentHuggingPriority(.required, for: .horizontal)
@@ -1119,57 +1120,17 @@ private final class SettingsContentView: NSView {
     }
 
     private func refreshAuthCard() {
-        let auth = FirebaseAuthService.shared
-
-        if let session = auth.session {
-            authNameLabel.stringValue = session.effectiveDisplayName
-            authStatusLabel.stringValue = "✓ Signed In"
-            authStatusLabel.textColor = .systemGreen
-            authDetailLabel.stringValue = session.email.isEmpty ? "Authenticated via Google" : session.email
-            authDetailLabel.textColor = .secondaryLabelColor
-            authMonogramLabel.stringValue = session.initials
-
-            if let img = auth.avatarImage {
-                authAvatarView.image = img
-                authAvatarView.isHidden = false
-                authMonogramLabel.isHidden = true
-            } else {
-                authAvatarView.isHidden = true
-                authMonogramLabel.isHidden = false
-            }
-
-            authPrimaryBtn.title = auth.isSigningIn ? "Cancel" : "Switch"
-            authPrimaryBtn.setSelectedAccent(false)
-            authSignOutBtn.isHidden = auth.isSigningIn
-        } else {
-            authAvatarView.isHidden = true
-            authMonogramLabel.isHidden = false
-            authMonogramLabel.stringValue = "G"
-            authSignOutBtn.isHidden = true
-
-            if auth.isSigningIn {
-                authNameLabel.stringValue = "Waiting for Google Sign-In…"
-                authStatusLabel.stringValue = "In Browser"
-                authStatusLabel.textColor = NSColor(red: 0.36, green: 0.84, blue: 1.0, alpha: 1.0)
-                authDetailLabel.stringValue = "Complete sign-in in your browser, then return here."
-                authDetailLabel.textColor = .secondaryLabelColor
-                authPrimaryBtn.title = "Cancel"
-                authPrimaryBtn.setSelectedAccent(false)
-            } else {
-                authNameLabel.stringValue = "Google Sign-In Required"
-                authStatusLabel.stringValue = "Required"
-                authStatusLabel.textColor = .systemOrange
-                if let err = auth.lastAuthError, !err.isEmpty {
-                    authDetailLabel.stringValue = err
-                    authDetailLabel.textColor = .systemOrange
-                } else {
-                    authDetailLabel.stringValue = "Sign in once (name & email only) — works offline afterward."
-                    authDetailLabel.textColor = .secondaryLabelColor
-                }
-                authPrimaryBtn.title = "Sign in with Google"
-                authPrimaryBtn.setSelectedAccent(true)
-            }
-        }
+        authAvatarView.isHidden = true
+        authMonogramLabel.isHidden = false
+        authMonogramLabel.stringValue = "L"
+        authNameLabel.stringValue = "Local-first LoopSearch"
+        authStatusLabel.stringValue = "Ready"
+        authStatusLabel.textColor = .systemGreen
+        authDetailLabel.stringValue = "No account is required. Capture and OCR run directly on your Mac."
+        authDetailLabel.textColor = .secondaryLabelColor
+        authPrimaryBtn.title = "Open Guide"
+        authPrimaryBtn.setSelectedAccent(true)
+        authSignOutBtn.isHidden = false
     }
 
     private func addSectionHeader(_ text: String, to stack: NSStackView) {
@@ -1809,7 +1770,6 @@ private final class SettingsContentView: NSView {
         App Theme: \(s.theme.rawValue) | Web Results Theme: \(s.webResultsTheme.rawValue)
         Selection Mode: \(s.selectionMode.rawValue) | Engine: \(s.searchEngine.rawValue)
         Dock Icon: \(s.hideDockIcon ? "Hidden" : "Visible") | Launch at Login: \(s.launchAtLogin)
-        Signed In: \(FirebaseAuthService.shared.isSignedIn)
         """
         let pb = NSPasteboard.general
         pb.clearContents()
@@ -1871,7 +1831,271 @@ private final class FlippedDocumentView: NSView {
     override var isFlipped: Bool { true }
 }
 
-// MARK: - First-Run 4-Step Welcome Setup (Google Sign-In Required)
+// MARK: - First-Run Local Welcome Setup
+
+@MainActor
+private final class GuidePreviewView: NSView {
+    enum Kind {
+        case lasso
+        case permission
+        case command
+    }
+
+    private let kind: Kind
+    private let previewLayer = CALayer()
+
+    init(kind: Kind) {
+        self.kind = kind
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        translatesAutoresizingMaskIntoConstraints = false
+        setupPreview()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 72, height: 48)
+    }
+
+    private func setupPreview() {
+        previewLayer.frame = CGRect(x: 3, y: 0, width: 66, height: 48)
+        layer?.addSublayer(previewLayer)
+
+        switch kind {
+        case .lasso:
+            let card = CALayer()
+            card.frame = CGRect(x: 5, y: 6, width: 34, height: 30)
+            card.cornerRadius = 7
+            card.backgroundColor = NSColor.white.withAlphaComponent(0.055).cgColor
+            card.borderWidth = 0.8
+            card.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            previewLayer.addSublayer(card)
+
+            let pathLayer = CAShapeLayer()
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: 2, y: 19))
+            path.addCurve(to: CGPoint(x: 42, y: 25), control1: CGPoint(x: 9, y: 43), control2: CGPoint(x: 40, y: 42))
+            path.addCurve(to: CGPoint(x: 7, y: 11), control1: CGPoint(x: 48, y: 4), control2: CGPoint(x: 17, y: 2))
+            path.addCurve(to: CGPoint(x: 2, y: 19), control1: CGPoint(x: 0, y: 8), control2: CGPoint(x: 0, y: 14))
+            pathLayer.path = path
+            pathLayer.fillColor = nil
+            pathLayer.strokeColor = NSColor.systemCyan.cgColor
+            pathLayer.lineWidth = 2
+            pathLayer.lineCap = .round
+            pathLayer.shadowColor = NSColor.systemCyan.cgColor
+            pathLayer.shadowRadius = 5
+            pathLayer.shadowOpacity = 0.75
+            previewLayer.addSublayer(pathLayer)
+
+            let draw = CABasicAnimation(keyPath: "strokeEnd")
+            draw.fromValue = 0
+            draw.toValue = 1
+            draw.duration = 1.45
+            draw.autoreverses = true
+            draw.repeatCount = .infinity
+            draw.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            pathLayer.add(draw, forKey: "lassoDraw")
+
+            let badge = CATextLayer()
+            badge.string = "OCR · Lens"
+            badge.fontSize = 7
+            badge.font = NSFont.systemFont(ofSize: 7, weight: .semibold)
+            badge.alignmentMode = .center
+            badge.foregroundColor = NSColor.white.cgColor
+            badge.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.82).cgColor
+            badge.cornerRadius = 5
+            badge.frame = CGRect(x: 22, y: 2, width: 44, height: 13)
+            badge.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+            previewLayer.addSublayer(badge)
+
+            let float = CABasicAnimation(keyPath: "position.y")
+            float.fromValue = 8
+            float.toValue = 13
+            float.duration = 1.1
+            float.autoreverses = true
+            float.repeatCount = .infinity
+            float.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            badge.add(float, forKey: "badgeFloat")
+        case .permission:
+            let ring = CAShapeLayer()
+            ring.frame = CGRect(x: 8, y: 3, width: 38, height: 38)
+            ring.path = CGPath(
+                ellipseIn: ring.bounds.insetBy(dx: 3, dy: 3),
+                transform: nil
+            )
+            ring.fillColor = nil
+            ring.strokeColor = NSColor.systemCyan.cgColor
+            ring.lineWidth = 2
+            ring.lineCap = .round
+            ring.strokeStart = 0
+            ring.strokeEnd = 0.74
+            ring.shadowColor = NSColor.systemCyan.cgColor
+            ring.shadowRadius = 6
+            ring.shadowOpacity = 0.75
+            previewLayer.addSublayer(ring)
+
+            let badge = CATextLayer()
+            badge.string = "●"
+            badge.fontSize = 13
+            badge.alignmentMode = .center
+            badge.foregroundColor = NSColor.systemGreen.cgColor
+            badge.frame = CGRect(x: 17, y: 12, width: 20, height: 20)
+            badge.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+            previewLayer.addSublayer(badge)
+
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0
+            spin.toValue = CGFloat.pi * 2
+            spin.duration = 1.8
+            spin.repeatCount = .infinity
+            spin.timingFunction = CAMediaTimingFunction(name: .linear)
+            ring.add(spin, forKey: "permissionRing")
+        case .command:
+            let key = CATextLayer()
+            key.string = "⌘"
+            key.fontSize = 20
+            key.font = NSFont.systemFont(ofSize: 20, weight: .medium)
+            key.alignmentMode = .center
+            key.foregroundColor = NSColor.labelColor.cgColor
+            key.backgroundColor = NSColor.white.withAlphaComponent(0.10).cgColor
+            key.borderColor = NSColor.white.withAlphaComponent(0.28).cgColor
+            key.borderWidth = 0.8
+            key.cornerRadius = 8
+            key.frame = CGRect(x: 12, y: 8, width: 32, height: 32)
+            key.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+            previewLayer.addSublayer(key)
+
+            let tap = CAKeyframeAnimation(keyPath: "transform")
+            tap.values = [
+                CATransform3DIdentity,
+                CATransform3DMakeScale(0.86, 0.86, 1),
+                CATransform3DIdentity,
+                CATransform3DMakeScale(0.86, 0.86, 1),
+                CATransform3DIdentity
+            ]
+            tap.keyTimes = [0, 0.12, 0.25, 0.37, 0.50]
+            tap.duration = 2
+            tap.repeatCount = .infinity
+            tap.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeOut), count: 4)
+            key.add(tap, forKey: "doubleTap")
+
+            let ripple = CAShapeLayer()
+            ripple.frame = CGRect(x: 5, y: 1, width: 46, height: 46)
+            ripple.path = CGPath(ellipseIn: ripple.bounds.insetBy(dx: 9, dy: 9), transform: nil)
+            ripple.fillColor = nil
+            ripple.strokeColor = NSColor.systemCyan.cgColor
+            ripple.lineWidth = 1.5
+            ripple.opacity = 0
+            previewLayer.insertSublayer(ripple, below: key)
+
+            let rippleFade = CAKeyframeAnimation(keyPath: "opacity")
+            rippleFade.values = [0, 0.75, 0, 0, 0.75, 0, 0]
+            rippleFade.keyTimes = [0, 0.12, 0.27, 0.29, 0.37, 0.52, 1]
+            rippleFade.duration = 2
+            rippleFade.repeatCount = .infinity
+            let rippleScale = CABasicAnimation(keyPath: "transform.scale")
+            rippleScale.fromValue = 0.72
+            rippleScale.toValue = 1.35
+            rippleScale.duration = 0.5
+            rippleScale.repeatCount = .infinity
+            ripple.add(rippleFade, forKey: "tapRippleFade")
+            ripple.add(rippleScale, forKey: "tapRippleScale")
+        }
+    }
+}
+
+@MainActor
+private final class GuideModeTile: NSView {
+    private let onActivate: () -> Void
+    private var trackingArea: NSTrackingArea?
+    private(set) var titleLabel: NSTextField!
+
+    init(title: String, symbol: String, onActivate: @escaping () -> Void) {
+        self.onActivate = onActivate
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 11
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.045).cgColor
+        layer?.borderWidth = 0.8
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        layer?.shadowColor = NSColor.systemCyan.cgColor
+        layer?.shadowOpacity = 0
+        layer?.shadowRadius = 9
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let image = NSImageView()
+        image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        image.contentTintColor = NSColor.systemCyan
+        image.symbolConfiguration = .init(pointSize: 18, weight: .semibold)
+        image.setContentHuggingPriority(.required, for: .vertical)
+        image.setContentCompressionResistancePriority(.required, for: .vertical)
+
+        titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        titleLabel.textColor = .labelColor
+        titleLabel.alignment = .center
+        titleLabel.lineBreakMode = .byClipping
+        titleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+
+        let stack = NSStackView(views: [image, titleLabel])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 6),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        trackingArea = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(trackingArea!)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        animateHighlighted(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        animateHighlighted(false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate()
+        animateHighlighted(true)
+    }
+
+    private func animateHighlighted(_ highlighted: Bool) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = AppleMotion.duration(0.18)
+            context.timingFunction = AppleMotion.easeOut
+            self.animator().alphaValue = highlighted ? 1 : 0.92
+        }
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(highlighted ? 0.09 : 0.045).cgColor
+        layer?.shadowOpacity = highlighted ? 0.48 : 0
+        layer?.borderColor = NSColor.systemCyan.withAlphaComponent(highlighted ? 0.52 : 0.14).cgColor
+    }
+}
 
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
@@ -1895,7 +2119,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             return
         }
 
-        let rect = NSRect(x: 0, y: 0, width: 580, height: 552)
+        let rect = NSRect(x: 0, y: 0, width: 580, height: 412)
         let win = SettingsKeyCaptureWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -1917,18 +2141,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let content = OnboardingContentView(
             frame: rect,
             onFinish: { [weak self] startCapture in
-                guard FirebaseAuthService.shared.isSignedIn else {
-                    if startCapture {
-                        Task { @MainActor in
-                            _ = await FirebaseAuthService.shared.signInWithGoogle()
-                        }
-                    } else {
-                        self?.didLaunchOverlay = false
-                        self?.window?.close()
-                    }
-                    return
+                if startCapture {
+                    AppSettings.shared.hasCompletedOnboarding = true
+                    Analytics.signal("onboarding.completed")
                 }
-                AppSettings.shared.hasCompletedOnboarding = true
                 self?.didLaunchOverlay = startCapture
                 self?.window?.close()
                 if startCapture {
@@ -1945,6 +2161,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         self.window = win
         content.animateCardsIn()
+        if !AppSettings.shared.effectiveReduceMotion {
+            win.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.38
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                win.animator().alphaValue = 1
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -1952,6 +2176,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         if !didLaunchOverlay {
             NotificationCenter.default.post(name: .loopSearchGuideClosed, object: nil)
         }
+        didLaunchOverlay = false
+        window?.contentView = nil
+        contentViewRef = nil
+        window = nil
         didLaunchOverlay = false
     }
 }
@@ -1987,9 +2215,21 @@ private final class OnboardingContentView: NSView {
     private var stepCards: [NSView] = []
     private var closeBtn: LiquidGlassButton!
     private var getStartedBtn: LiquidGlassButton!
+    private var guidePageLabel: NSTextField!
+    private var backBtn: LiquidGlassButton!
+    private var nextBtn: LiquidGlassButton!
+    private var guidePageIndex = 0
+    private var guideTransitionHost: NSStackView!
+    private var guideTrackingArea: NSTrackingArea?
+    private weak var hoveredGuideCard: NSView?
+    private let guidePageTitles = [
+        "Launch LoopSearch",
+        "Grant Screen Recording",
+        "Choose your shortcut",
+        "Choose a capture gesture"
+    ]
     private var isRecordingShortcut = false
     nonisolated(unsafe) private var permPollTimer: Timer?
-    nonisolated(unsafe) private var authObserver: NSObjectProtocol?
     nonisolated(unsafe) private var settingsObserver: NSObjectProtocol?
 
     init(frame frameRect: NSRect, onFinish: @escaping (Bool) -> Void) {
@@ -1997,16 +2237,6 @@ private final class OnboardingContentView: NSView {
         super.init(frame: frameRect)
         setupUI()
         refreshAllState(animateCards: false)
-        authObserver = NotificationCenter.default.addObserver(
-            forName: .loopSearchAuthChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.refreshAuthStep()
-                self?.refreshCompletionControls()
-            }
-        }
         settingsObserver = NotificationCenter.default.addObserver(
             forName: .circleToSearchSettingsChanged,
             object: nil,
@@ -2021,9 +2251,6 @@ private final class OnboardingContentView: NSView {
 
     deinit {
         permPollTimer?.invalidate()
-        if let authObserver {
-            NotificationCenter.default.removeObserver(authObserver)
-        }
         if let settingsObserver {
             NotificationCenter.default.removeObserver(settingsObserver)
         }
@@ -2031,6 +2258,37 @@ private final class OnboardingContentView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let guideTrackingArea {
+            removeTrackingArea(guideTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        guideTrackingArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let candidate = stepCards.first(where: {
+            !$0.isHidden && convert($0.bounds, from: $0).contains(point)
+        })
+        guard candidate !== hoveredGuideCard else { return }
+        animateGuideCardHover(hoveredGuideCard, highlighted: false)
+        hoveredGuideCard = candidate
+        animateGuideCardHover(candidate, highlighted: true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        animateGuideCardHover(hoveredGuideCard, highlighted: false)
+        hoveredGuideCard = nil
     }
 
     func animateCardsIn() {
@@ -2099,38 +2357,13 @@ private final class OnboardingContentView: NSView {
     }
 
     private func refreshAuthStep() {
-        let auth = FirebaseAuthService.shared
-        let signedIn = auth.isSignedIn
-        updateStepBadge(authBadgeView, label: authBadgeLabel, number: "1", completed: signedIn)
-
-        if let session = auth.session {
-            authStatusLabel.stringValue = "✓ Signed In"
-            authStatusLabel.textColor = .systemGreen
-            let detail = session.email.isEmpty ? session.effectiveDisplayName : "\(session.effectiveDisplayName) (\(session.email))"
-            authSubtitleLabel.stringValue = detail
-            authSubtitleLabel.textColor = .secondaryLabelColor
-            authActionBtn.title = auth.isSigningIn ? "Cancel" : "Switch"
-            authActionBtn.setSelectedAccent(false)
-        } else if auth.isSigningIn {
-            authStatusLabel.stringValue = "In Browser"
-            authStatusLabel.textColor = NSColor(red: 0.36, green: 0.84, blue: 1.0, alpha: 1.0)
-            authSubtitleLabel.stringValue = "Finish Google sign-in in your browser, then return here."
-            authSubtitleLabel.textColor = .secondaryLabelColor
-            authActionBtn.title = "Cancel"
-            authActionBtn.setSelectedAccent(false)
-        } else {
-            authStatusLabel.stringValue = "Required"
-            authStatusLabel.textColor = .systemOrange
-            if let err = auth.lastAuthError, !err.isEmpty {
-                authSubtitleLabel.stringValue = err
-                authSubtitleLabel.textColor = .systemOrange
-            } else {
-                authSubtitleLabel.stringValue = "Required before searching — helps count active users."
-                authSubtitleLabel.textColor = .secondaryLabelColor
-            }
-            authActionBtn.title = "Sign in with Google"
-            authActionBtn.setSelectedAccent(true)
-        }
+        updateStepBadge(authBadgeView, label: authBadgeLabel, number: "1", completed: true)
+        authStatusLabel.stringValue = "Ready"
+        authStatusLabel.textColor = .systemGreen
+        authSubtitleLabel.stringValue = "LoopSearch runs locally and does not require an account."
+        authSubtitleLabel.textColor = .secondaryLabelColor
+        authActionBtn.title = "Open Guide"
+        authActionBtn.setSelectedAccent(true)
     }
 
     private func refreshPermissionStatus(statusOverride: (String, NSColor)? = nil) {
@@ -2155,23 +2388,19 @@ private final class OnboardingContentView: NSView {
     }
 
     private func refreshCompletionControls() {
-        let signedIn = FirebaseAuthService.shared.isSignedIn
         let granted = isPermissionGranted
-        let ready = signedIn && granted
+        let ready = granted
 
         updateStepBadge(step3BadgeView, label: step3BadgeLabel, number: "4", completed: ready)
         if ready {
             doneStatusLabel.stringValue = "✓ Ready to search"
             doneStatusLabel.textColor = .systemGreen
-        } else if !signedIn {
-            doneStatusLabel.stringValue = "Waiting for Sign-In"
-            doneStatusLabel.textColor = .secondaryLabelColor
         } else {
             doneStatusLabel.stringValue = "Waiting for Screen Access"
             doneStatusLabel.textColor = .secondaryLabelColor
         }
 
-        getStartedBtn.isEnabled = ready
+        getStartedBtn.isEnabled = true
         getStartedBtn.setSelectedAccent(ready)
     }
 
@@ -2194,153 +2423,173 @@ private final class OnboardingContentView: NSView {
         }
     }
 
+    private func makeOnboardingPageCard(
+        symbol: String,
+        title: String,
+        body: String,
+        reservesPreviewColumn: Bool = false,
+        reservesTrailingPreview: Bool = false
+    ) -> LiquidGlassSurfaceView {
+        let card = makeSettingsGlassCard(cornerRadius: 16)
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .semibold))
+        icon.contentTintColor = .systemCyan
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        card.contentContainer.addSubview(icon)
+
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.textColor = .labelColor
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        card.contentContainer.addSubview(titleLabel)
+
+        let bodyLabel = NSTextField(wrappingLabelWithString: body)
+        bodyLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
+        bodyLabel.textColor = .secondaryLabelColor
+        bodyLabel.maximumNumberOfLines = 3
+        bodyLabel.translatesAutoresizingMaskIntoConstraints = false
+        card.contentContainer.addSubview(bodyLabel)
+
+        let contentLeading = reservesPreviewColumn ? 108 : 20
+        icon.isHidden = reservesPreviewColumn
+        titleLabel.setContentHuggingPriority(.required, for: .vertical)
+        titleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+        bodyLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: 20),
+            icon.topAnchor.constraint(equalTo: card.contentContainer.topAnchor, constant: 22),
+            icon.widthAnchor.constraint(equalToConstant: 24),
+            icon.heightAnchor.constraint(equalToConstant: 24),
+            titleLabel.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: reservesPreviewColumn ? CGFloat(contentLeading) : 56),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: card.contentContainer.trailingAnchor, constant: -20),
+            titleLabel.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+            bodyLabel.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: CGFloat(contentLeading)),
+            bodyLabel.trailingAnchor.constraint(equalTo: card.contentContainer.trailingAnchor, constant: reservesTrailingPreview ? -112 : -20),
+            bodyLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12)
+        ])
+        return card
+    }
+
+    private func makeFollowLinksRow() -> NSStackView {
+        let links: [(String, String, URL)] = [
+            ("X", "𝕏 @AveeshaSen", AppSettings.xProfileURL),
+            ("paperplane.fill", "Telegram", AppSettings.telegramCommunityURL),
+            ("bubble.left.and.bubble.right.fill", "Discord", AppSettings.discordCommunityURL),
+            ("star.fill", "GitHub", AppSettings.githubRepoURL)
+        ]
+        let buttons = links.map { symbol, title, url in
+            LiquidGlassButton(
+                symbol: symbol == "X" ? nil : symbol,
+                symbolPointSize: 9.5,
+                symbolWeight: .semibold,
+                title: title,
+                tooltip: "Open \(title)",
+                height: 25,
+                style: .clear,
+                foregroundColor: .labelColor,
+                font: .systemFont(ofSize: 10.5, weight: .semibold)
+            ) {
+                NSWorkspace.shared.open(url)
+            }
+        }
+        let row = NSStackView(views: buttons)
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 5
+        for button in buttons {
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+        }
+        row.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return row
+    }
+
     private func setupUI() {
-        let card = LiquidGlassSurfaceView(
+        let glass = LiquidGlassSurfaceView(
             cornerRadius: 24,
             style: .regular,
             tintColor: NSColor(red: 0.026, green: 0.034, blue: 0.072, alpha: 0.92),
             lightTintColor: NSColor(white: 0.96, alpha: 0.94)
         )
-        card.horizonGlowIntensity = 0.82
-        card.horizonPoolHeightFraction = 0.34
-        card.horizonRimStrength = 1.18
-        card.horizonWellView.setContinuousWaveEnabled(true)
-        card.frame = bounds
-        card.autoresizingMask = [.width, .height]
-        addSubview(card)
+        glass.horizonGlowIntensity = 0.82
+        glass.horizonPoolHeightFraction = 0.34
+        glass.horizonRimStrength = 1.18
+        glass.horizonWellView.setContinuousWaveEnabled(true)
+        glass.frame = bounds
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
 
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 11
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.contentContainer.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: card.contentContainer.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: card.contentContainer.topAnchor, constant: 20),
-            stack.bottomAnchor.constraint(equalTo: card.contentContainer.bottomAnchor, constant: -16)
-        ])
-
-        // Header
         let logo = LoopBrandLogoView(size: 42)
         let title = NSTextField(labelWithString: "Welcome to LoopSearch")
         title.font = .systemFont(ofSize: 22, weight: .bold)
         title.textColor = .labelColor
-
-        let sub = NSTextField(wrappingLabelWithString: "Sign in with Google to get started. Your screen stays on your device unless you press Search.")
+        let sub = NSTextField(wrappingLabelWithString: "A private, local-first visual search workflow for your Mac.")
         sub.font = .systemFont(ofSize: 12.5, weight: .regular)
         sub.textColor = .secondaryLabelColor
         sub.maximumNumberOfLines = 2
-        sub.preferredMaxLayoutWidth = 468
-
         let titleCol = NSStackView(views: [title, sub])
         titleCol.orientation = .vertical
         titleCol.alignment = .leading
         titleCol.spacing = 2
-
         let headerRow = NSStackView(views: [logo, titleCol])
         headerRow.orientation = .horizontal
         headerRow.alignment = .centerY
         headerRow.spacing = 14
-        stack.addArrangedSubview(headerRow)
 
-        // Step 1: Google Sign-In (Required)
-        let stepAuth = makeSettingsGlassCard(cornerRadius: 14)
-        let (aBadge, aBadgeLabel) = makeStepBadge(number: "1")
-        authBadgeView = aBadge
-        authBadgeLabel = aBadgeLabel
+        guidePageLabel = NSTextField(labelWithString: "Local-first  ·  Page 1 of 4")
+        guidePageLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        guidePageLabel.textColor = NSColor.systemCyan.withAlphaComponent(0.90)
+        guidePageLabel.alignment = .center
 
-        let authTitle = NSTextField(labelWithString: "Sign in with Google (Required)")
-        authTitle.font = .systemFont(ofSize: 14, weight: .semibold)
-        authTitle.textColor = .labelColor
+        let pageHost = NSStackView()
+        pageHost.orientation = .vertical
+        pageHost.alignment = .leading
+        pageHost.spacing = 0
+        pageHost.translatesAutoresizingMaskIntoConstraints = false
 
-        authSubtitleLabel = NSTextField(labelWithString: "Required before searching — helps count active users.")
-        authSubtitleLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        authSubtitleLabel.textColor = .secondaryLabelColor
-        authSubtitleLabel.lineBreakMode = .byTruncatingMiddle
-
-        let authTextCol = NSStackView(views: [authTitle, authSubtitleLabel])
-        authTextCol.orientation = .vertical
-        authTextCol.alignment = .leading
-        authTextCol.spacing = 2
-        authTextCol.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        authTextCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        authStatusLabel = NSTextField(labelWithString: "Required")
-        authStatusLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
-        authStatusLabel.textColor = .systemOrange
-
-        authActionBtn = LiquidGlassButton(
-            symbol: "person.crop.circle.badge.checkmark",
-            symbolPointSize: 11,
-            symbolWeight: .semibold,
-            title: "Sign in with Google",
-            tooltip: "Sign in with Google in your browser",
-            height: 28,
-            minWidth: 148,
-            style: .clear,
-            tintColor: NSColor(red: 0.08, green: 0.38, blue: 0.86, alpha: 0.88),
-            lightTintColor: NSColor(red: 0.12, green: 0.44, blue: 0.94, alpha: 0.92),
-            foregroundColor: .white,
-            font: .systemFont(ofSize: 12, weight: .semibold)
-        ) {
-            let auth = FirebaseAuthService.shared
-            if auth.isSigningIn {
-                auth.cancelSignIn()
-                return
-            }
-            Task { @MainActor in
-                _ = await FirebaseAuthService.shared.signInWithGoogle()
-            }
+        let introCard = makeOnboardingPageCard(
+            symbol: "lock.shield",
+            title: "Private by design",
+            body: "No account. Captures and OCR stay on your Mac unless you explicitly use an online search provider.",
+            reservesPreviewColumn: true
+        )
+        let introPreview = GuidePreviewView(kind: .lasso)
+        introCard.contentContainer.addSubview(introPreview)
+        introPreview.setContentHuggingPriority(.required, for: .horizontal)
+        introPreview.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            introPreview.leadingAnchor.constraint(equalTo: introCard.contentContainer.leadingAnchor, constant: 18),
+            introPreview.centerYAnchor.constraint(equalTo: introCard.contentContainer.centerYAnchor),
+            introPreview.widthAnchor.constraint(equalToConstant: 72),
+            introPreview.heightAnchor.constraint(equalToConstant: 48)
+        ])
+        authBadgeView = introCard
+        let introBadge = NSTextField(labelWithString: "Ready")
+        introBadge.isHidden = true
+        authBadgeLabel = introBadge
+        authStatusLabel = introBadge
+        authSubtitleLabel = NSTextField(labelWithString: "")
+        authActionBtn = LiquidGlassButton(title: "Guide", height: 28) {
+            OnboardingWindowController.shared.show()
         }
 
-        let authRightRow = NSStackView(views: [authStatusLabel, authActionBtn])
-        authRightRow.orientation = .horizontal
-        authRightRow.alignment = .centerY
-        authRightRow.spacing = 8
-
-        let authSpacer = NSView()
-        authSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let authRow = NSStackView(views: [authBadgeView, authTextCol, authSpacer, authRightRow])
-        authRow.orientation = .horizontal
-        authRow.alignment = .centerY
-        authRow.spacing = 12
-        authRow.translatesAutoresizingMaskIntoConstraints = false
-        stepAuth.contentContainer.addSubview(authRow)
+        let permissionCard = makeOnboardingPageCard(
+            symbol: "display.and.arrow.down",
+            title: "Allow Screen Recording",
+            body: "macOS needs this permission to capture the region you select. You can revoke it at any time in System Settings.",
+            reservesTrailingPreview: true
+        )
+        let permissionPreview = GuidePreviewView(kind: .permission)
+        permissionCard.contentContainer.addSubview(permissionPreview)
         NSLayoutConstraint.activate([
-            authRow.leadingAnchor.constraint(equalTo: stepAuth.contentContainer.leadingAnchor, constant: 16),
-            authRow.trailingAnchor.constraint(equalTo: stepAuth.contentContainer.trailingAnchor, constant: -16),
-            authRow.topAnchor.constraint(equalTo: stepAuth.contentContainer.topAnchor, constant: 12),
-            authRow.bottomAnchor.constraint(equalTo: stepAuth.contentContainer.bottomAnchor, constant: -12)
+            permissionPreview.trailingAnchor.constraint(equalTo: permissionCard.contentContainer.trailingAnchor, constant: -20),
+            permissionPreview.topAnchor.constraint(equalTo: permissionCard.contentContainer.topAnchor, constant: 24)
         ])
-        stack.addArrangedSubview(stepAuth)
-        stepAuth.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        // Step 2: Screen Recording Permission
-        let step1 = makeSettingsGlassCard(cornerRadius: 14)
-        let (s1Badge, s1BadgeLabel) = makeStepBadge(number: "2")
-        step1BadgeView = s1Badge
-        step1BadgeLabel = s1BadgeLabel
-
-        let step1Title = NSTextField(labelWithString: "Screen Recording permission")
-        step1Title.font = .systemFont(ofSize: 14, weight: .semibold)
-        step1Title.textColor = .labelColor
-
-        let step1Sub = NSTextField(wrappingLabelWithString: "Required to capture regions on screen. Use Test capture after granting permission.")
-        step1Sub.font = .systemFont(ofSize: 12, weight: .regular)
-        step1Sub.textColor = .secondaryLabelColor
-        step1Sub.maximumNumberOfLines = 2
-        step1Sub.preferredMaxLayoutWidth = 290
-
-        let step1TextCol = NSStackView(views: [step1Title, step1Sub])
-        step1TextCol.orientation = .vertical
-        step1TextCol.alignment = .leading
-        step1TextCol.spacing = 2
-        step1TextCol.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        step1TextCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        step1BadgeView = permissionCard
+        let permissionBadge = NSTextField(labelWithString: "")
+        permissionBadge.isHidden = true
+        step1BadgeLabel = permissionBadge
 
         let granted = isPermissionGranted
         permStatusLabel = NSTextField(labelWithString: granted ? "✓ Granted" : "Needs Access")
@@ -2395,42 +2644,38 @@ private final class OnboardingContentView: NSView {
         let step1Spacer = NSView()
         step1Spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let step1Row = NSStackView(views: [step1BadgeView, step1TextCol, step1Spacer, permRightCol])
-        step1Row.orientation = .horizontal
-        step1Row.alignment = .centerY
-        step1Row.spacing = 12
-        step1Row.translatesAutoresizingMaskIntoConstraints = false
-        step1.contentContainer.addSubview(step1Row)
+        let permissionActions = NSStackView(views: [testCaptureBtn, permGrantBtn])
+        permissionActions.orientation = .horizontal
+        permissionActions.alignment = .centerY
+        permissionActions.spacing = 8
+        permissionActions.translatesAutoresizingMaskIntoConstraints = false
+        permissionCard.contentContainer.addSubview(permissionActions)
         NSLayoutConstraint.activate([
-            step1Row.leadingAnchor.constraint(equalTo: step1.contentContainer.leadingAnchor, constant: 16),
-            step1Row.trailingAnchor.constraint(equalTo: step1.contentContainer.trailingAnchor, constant: -16),
-            step1Row.topAnchor.constraint(equalTo: step1.contentContainer.topAnchor, constant: 12),
-            step1Row.bottomAnchor.constraint(equalTo: step1.contentContainer.bottomAnchor, constant: -12)
+            permissionActions.leadingAnchor.constraint(equalTo: permissionCard.contentContainer.leadingAnchor, constant: 18),
+            permissionActions.bottomAnchor.constraint(equalTo: permissionCard.contentContainer.bottomAnchor, constant: -18)
         ])
-        stack.addArrangedSubview(step1)
-        step1.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-        // Step 3: Global Shortcut (Default Double-tap Cmd)
-        let step2 = makeSettingsGlassCard(cornerRadius: 14)
-        let (s2Badge, s2BadgeLabel) = makeStepBadge(number: "3")
-        step2BadgeView = s2Badge
-        step2BadgeLabel = s2BadgeLabel
-
-        let step2Title = NSTextField(labelWithString: "Global shortcut")
-        step2Title.font = .systemFont(ofSize: 14, weight: .semibold)
-        step2Title.textColor = .labelColor
+        let shortcutCard = makeOnboardingPageCard(
+            symbol: "command.square",
+            title: "Choose a global shortcut",
+            body: "Open LoopSearch from any app. Start with Double-Tap ⌘ or choose and record a custom shortcut.",
+            reservesTrailingPreview: true
+        )
+        let commandPreview = GuidePreviewView(kind: .command)
+        shortcutCard.contentContainer.addSubview(commandPreview)
+        NSLayoutConstraint.activate([
+            commandPreview.trailingAnchor.constraint(equalTo: shortcutCard.contentContainer.trailingAnchor, constant: -20),
+            commandPreview.topAnchor.constraint(equalTo: shortcutCard.contentContainer.topAnchor, constant: 24)
+        ])
+        step2BadgeView = shortcutCard
+        let shortcutBadge = NSTextField(labelWithString: "")
+        shortcutBadge.isHidden = true
+        step2BadgeLabel = shortcutBadge
 
         hotkeyHintLabel = NSTextField(labelWithString: "Default is Double-tap ⌘. Pick a preset or record your own.")
         hotkeyHintLabel.font = .systemFont(ofSize: 12, weight: .regular)
         hotkeyHintLabel.textColor = .secondaryLabelColor
         hotkeyHintLabel.lineBreakMode = .byTruncatingTail
-
-        let step2TextCol = NSStackView(views: [step2Title, hotkeyHintLabel])
-        step2TextCol.orientation = .vertical
-        step2TextCol.alignment = .leading
-        step2TextCol.spacing = 2
-        step2TextCol.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        step2TextCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let badgePill = NSView()
         badgePill.wantsLayer = true
@@ -2453,13 +2698,6 @@ private final class OnboardingContentView: NSView {
             hotkeyValueLabel.trailingAnchor.constraint(equalTo: badgePill.trailingAnchor, constant: -10),
             hotkeyValueLabel.centerYAnchor.constraint(equalTo: badgePill.centerYAnchor)
         ])
-
-        let step2HeaderSpacer = NSView()
-        step2HeaderSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let step2TopRow = NSStackView(views: [step2BadgeView, step2TextCol, step2HeaderSpacer, badgePill])
-        step2TopRow.orientation = .horizontal
-        step2TopRow.alignment = .centerY
-        step2TopRow.spacing = 12
 
         presetButtons = [:]
         let presetList: [HotkeyPreset] = [.doubleTapCmd, .cmdShiftSpace, .optionSpace]
@@ -2497,92 +2735,81 @@ private final class OnboardingContentView: NSView {
             self?.toggleShortcutRecording()
         }
 
-        let step2ControlsSpacer = NSView()
-        step2ControlsSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let step2ControlsRow = NSStackView(views: presetBtns + [step2ControlsSpacer, recordHotkeyBtn])
+        let step2ControlsRow = NSStackView(views: presetBtns + [recordHotkeyBtn])
         step2ControlsRow.orientation = .horizontal
-        step2ControlsRow.alignment = .centerY
+        step2ControlsRow.distribution = .fillEqually
         step2ControlsRow.spacing = 7
 
-        let step2VStack = NSStackView(views: [step2TopRow, step2ControlsRow])
+        let step2VStack = NSStackView(views: [badgePill, hotkeyHintLabel, step2ControlsRow])
         step2VStack.orientation = .vertical
         step2VStack.alignment = .leading
-        step2VStack.spacing = 9
+        step2VStack.spacing = 8
         step2VStack.translatesAutoresizingMaskIntoConstraints = false
-        step2.contentContainer.addSubview(step2VStack)
+        shortcutCard.contentContainer.addSubview(step2VStack)
         NSLayoutConstraint.activate([
-            step2VStack.leadingAnchor.constraint(equalTo: step2.contentContainer.leadingAnchor, constant: 16),
-            step2VStack.trailingAnchor.constraint(equalTo: step2.contentContainer.trailingAnchor, constant: -16),
-            step2VStack.topAnchor.constraint(equalTo: step2.contentContainer.topAnchor, constant: 12),
-            step2VStack.bottomAnchor.constraint(equalTo: step2.contentContainer.bottomAnchor, constant: -12),
-            step2TopRow.widthAnchor.constraint(equalTo: step2VStack.widthAnchor),
+            step2VStack.leadingAnchor.constraint(equalTo: shortcutCard.contentContainer.leadingAnchor, constant: 18),
+            step2VStack.trailingAnchor.constraint(equalTo: shortcutCard.contentContainer.trailingAnchor, constant: -18),
+            step2VStack.bottomAnchor.constraint(equalTo: shortcutCard.contentContainer.bottomAnchor, constant: -18),
             step2ControlsRow.widthAnchor.constraint(equalTo: step2VStack.widthAnchor)
         ])
-        stack.addArrangedSubview(step2)
-        step2.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
-        // Step 4: Done
-        let step3 = makeSettingsGlassCard(cornerRadius: 14)
-        let (s3Badge, s3BadgeLabel) = makeStepBadge(number: "4")
-        step3BadgeView = s3Badge
-        step3BadgeLabel = s3BadgeLabel
+        let readyCard = makeOnboardingPageCard(
+            symbol: "checkmark.circle",
+            title: "Capture your way",
+            body: "Use Box, Freehand, Smart Tap, or Instant Text. Hover a tile to preview the gesture."
+        )
+        step3BadgeView = readyCard
+        let readyBadge = NSTextField(labelWithString: "")
+        readyBadge.isHidden = true
+        step3BadgeLabel = readyBadge
 
-        let step3Title = NSTextField(labelWithString: "Done")
-        step3Title.font = .systemFont(ofSize: 14, weight: .semibold)
-        step3Title.textColor = .labelColor
-
-        let step3Sub = NSTextField(labelWithString: "Customize theme, results browser, and Dock icon anytime in Settings.")
-        step3Sub.font = .systemFont(ofSize: 12, weight: .regular)
-        step3Sub.textColor = .secondaryLabelColor
-        step3Sub.lineBreakMode = .byTruncatingTail
-
-        let step3TextCol = NSStackView(views: [step3Title, step3Sub])
-        step3TextCol.orientation = .vertical
-        step3TextCol.alignment = .leading
-        step3TextCol.spacing = 2
-        step3TextCol.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        step3TextCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        doneStatusLabel = NSTextField(labelWithString: "Waiting for Sign-In")
+        doneStatusLabel = NSTextField(labelWithString: "Waiting for Screen Access")
         doneStatusLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         doneStatusLabel.textColor = .secondaryLabelColor
         doneStatusLabel.setContentHuggingPriority(.required, for: .horizontal)
         doneStatusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let step3Spacer = NSView()
-        step3Spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let step3Row = NSStackView(views: [step3BadgeView, step3TextCol, step3Spacer, doneStatusLabel])
-        step3Row.orientation = .horizontal
-        step3Row.alignment = .centerY
-        step3Row.spacing = 12
-        step3Row.translatesAutoresizingMaskIntoConstraints = false
-        step3.contentContainer.addSubview(step3Row)
-        NSLayoutConstraint.activate([
-            step3Row.leadingAnchor.constraint(equalTo: step3.contentContainer.leadingAnchor, constant: 16),
-            step3Row.trailingAnchor.constraint(equalTo: step3.contentContainer.trailingAnchor, constant: -16),
-            step3Row.topAnchor.constraint(equalTo: step3.contentContainer.topAnchor, constant: 12),
-            step3Row.bottomAnchor.constraint(equalTo: step3.contentContainer.bottomAnchor, constant: -12)
+        let modeTiles = NSStackView(views: [
+            GuideModeTile(title: "Box", symbol: "rectangle.dashed") {},
+            GuideModeTile(title: "Freehand", symbol: "lasso") {},
+            GuideModeTile(title: "Smart Tap", symbol: "hand.tap") {},
+            GuideModeTile(title: "Instant Text", symbol: "text.viewfinder") {}
         ])
-        stack.addArrangedSubview(step3)
-        step3.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        modeTiles.orientation = .horizontal
+        modeTiles.distribution = .fillEqually
+        modeTiles.spacing = 8
+        modeTiles.translatesAutoresizingMaskIntoConstraints = false
+        readyCard.contentContainer.addSubview(modeTiles)
+        for tile in modeTiles.arrangedSubviews {
+            tile.heightAnchor.constraint(equalToConstant: 78).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            modeTiles.leadingAnchor.constraint(equalTo: readyCard.contentContainer.leadingAnchor, constant: 18),
+            modeTiles.trailingAnchor.constraint(equalTo: readyCard.contentContainer.trailingAnchor, constant: -18),
+            modeTiles.bottomAnchor.constraint(equalTo: readyCard.contentContainer.bottomAnchor, constant: -18)
+        ])
+        readyCard.contentContainer.addSubview(doneStatusLabel)
+        doneStatusLabel.translatesAutoresizingMaskIntoConstraints = false
+        doneStatusLabel.trailingAnchor.constraint(equalTo: readyCard.contentContainer.trailingAnchor, constant: -18).isActive = true
+        doneStatusLabel.topAnchor.constraint(equalTo: readyCard.contentContainer.topAnchor, constant: 22).isActive = true
 
-        stepCards = [stepAuth, step1, step2, step3]
-
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
-        stack.addArrangedSubview(spacer)
-
-        // Bottom Buttons
-        let note = NSTextField(labelWithString: "Independent macOS app - Not affiliated with Google LLC")
-        note.font = .systemFont(ofSize: 11.5, weight: .regular)
-        note.textColor = .secondaryLabelColor
+        stepCards = [introCard, permissionCard, shortcutCard, readyCard]
+        for card in stepCards {
+            card.wantsLayer = true
+            card.layer?.shadowColor = NSColor.systemCyan.cgColor
+            card.layer?.shadowRadius = 10
+            card.layer?.shadowOpacity = 0
+            card.layer?.shadowOffset = .zero
+            pageHost.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: pageHost.widthAnchor).isActive = true
+            card.heightAnchor.constraint(equalToConstant: 196).isActive = true
+        }
 
         closeBtn = LiquidGlassButton(
             title: "Close",
             tooltip: "Close welcome guide",
             height: 32,
-            minWidth: 74,
+            minWidth: 76,
             style: .clear,
             foregroundColor: .labelColor,
             font: .systemFont(ofSize: 12.5, weight: .semibold)
@@ -2595,7 +2822,7 @@ private final class OnboardingContentView: NSView {
             symbolPointSize: 12,
             symbolWeight: .semibold,
             title: "Get started",
-            tooltip: "Sign in with Google and grant Screen Recording to start",
+            tooltip: "Grant Screen Recording and start LoopSearch",
             height: 32,
             minWidth: 136,
             style: .clear,
@@ -2607,15 +2834,147 @@ private final class OnboardingContentView: NSView {
             self?.onFinish(true)
         }
 
-        let hSpacer = NSView()
-        hSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        backBtn = LiquidGlassButton(
+            title: "Back",
+            tooltip: "Previous guide page",
+            height: 32,
+            minWidth: 72,
+            style: .clear,
+            foregroundColor: .labelColor,
+            font: .systemFont(ofSize: 12.5, weight: .semibold)
+        ) { [weak self] in
+            self?.changeGuidePage(delta: -1)
+        }
 
-        let footer = NSStackView(views: [note, hSpacer, closeBtn, getStartedBtn])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.spacing = 8
-        stack.addArrangedSubview(footer)
-        footer.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        nextBtn = LiquidGlassButton(
+            symbol: "arrow.right",
+            symbolPointSize: 11,
+            symbolWeight: .semibold,
+            title: "Next",
+            tooltip: "Next guide page",
+            height: 32,
+            minWidth: 88,
+            style: .clear,
+            tintColor: NSColor(red: 0.08, green: 0.38, blue: 0.86, alpha: 0.86),
+            lightTintColor: NSColor(red: 0.12, green: 0.44, blue: 0.94, alpha: 0.92),
+            foregroundColor: .white,
+            font: .systemFont(ofSize: 12.5, weight: .semibold)
+        ) { [weak self] in
+            self?.changeGuidePage(delta: 1)
+        }
+
+        let hSpacer = NSView()
+        hSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        for b in [closeBtn, backBtn, nextBtn, getStartedBtn] {
+            b?.setContentHuggingPriority(.required, for: .horizontal)
+        }
+        let followRow = makeFollowLinksRow()
+        let actionRow = NSStackView(views: [hSpacer, closeBtn, backBtn, nextBtn, getStartedBtn])
+        actionRow.orientation = .horizontal
+        actionRow.alignment = .centerY
+        actionRow.spacing = 8
+        let followTitle = NSTextField(labelWithString: "Follow me")
+        followTitle.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        followTitle.textColor = .secondaryLabelColor
+        let followSpacer = NSView()
+        followSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        followRow.setContentHuggingPriority(.required, for: .horizontal)
+        let followSection = NSStackView(views: [followTitle, followRow, followSpacer])
+        followSection.orientation = .horizontal
+        followSection.alignment = .centerY
+        followSection.spacing = 10
+        let footer = NSStackView(views: [followSection, actionRow])
+        footer.orientation = .vertical
+        footer.alignment = .leading
+        footer.spacing = 9
+        let rootStack = NSStackView(views: [headerRow, guidePageLabel, pageHost, footer])
+        rootStack.orientation = .vertical
+        rootStack.alignment = .leading
+        rootStack.spacing = 12
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        glass.contentContainer.addSubview(rootStack)
+        NSLayoutConstraint.activate([
+            rootStack.leadingAnchor.constraint(equalTo: glass.contentContainer.leadingAnchor, constant: 24),
+            rootStack.trailingAnchor.constraint(equalTo: glass.contentContainer.trailingAnchor, constant: -24),
+            rootStack.topAnchor.constraint(equalTo: glass.contentContainer.topAnchor, constant: 20),
+            rootStack.bottomAnchor.constraint(equalTo: glass.contentContainer.bottomAnchor, constant: -16),
+            headerRow.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            guidePageLabel.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            pageHost.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            footer.widthAnchor.constraint(equalTo: rootStack.widthAnchor),
+            followSection.widthAnchor.constraint(equalTo: footer.widthAnchor),
+            actionRow.widthAnchor.constraint(equalTo: footer.widthAnchor)
+        ])
+        guideTransitionHost = pageHost
+        updateGuidePage(animated: false)
+    }
+
+    private func changeGuidePage(delta: Int) {
+        let target = max(0, min(stepCards.count - 1, guidePageIndex + delta))
+        guard target != guidePageIndex else { return }
+        guidePageIndex = target
+        updateGuidePage(animated: true)
+    }
+
+    private func animateGuideCardHover(_ card: NSView?, highlighted: Bool) {
+        guard let card, let layer = card.layer, !AppSettings.shared.effectiveReduceMotion else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(AppleMotion.duration(0.18))
+        CATransaction.setAnimationTimingFunction(AppleMotion.easeOut)
+        layer.transform = highlighted
+            ? CATransform3DMakeScale(1.008, 1.008, 1)
+            : CATransform3DIdentity
+        layer.shadowOpacity = highlighted ? 0.24 : 0
+        CATransaction.commit()
+    }
+
+    private func updateGuidePage(animated: Bool) {
+        let previousIndex = stepCards.firstIndex { !$0.isHidden }
+        for (index, card) in stepCards.enumerated() {
+            card.isHidden = index != guidePageIndex
+            card.alphaValue = 1
+            card.wantsLayer = true
+        }
+        guidePageLabel.stringValue = "\(guidePageTitles[guidePageIndex])  ·  Step \(guidePageIndex + 1) of 4"
+        backBtn.isEnabled = guidePageIndex > 0
+        nextBtn.isHidden = guidePageIndex == stepCards.count - 1
+        getStartedBtn.isHidden = guidePageIndex != stepCards.count - 1
+
+        guard animated, !AppSettings.shared.effectiveReduceMotion,
+              let active = stepCards[guidePageIndex].layer else { return }
+        let direction: CGFloat = guidePageIndex >= (previousIndex ?? 0) ? 1 : -1
+        layoutSubtreeIfNeeded()
+        let start = AppleMotion.centeredTransform(
+            bounds: stepCards[guidePageIndex].bounds,
+            scale: 0.97,
+            rotationZ: 0,
+            translation: CGPoint(x: 34 * direction, y: 0)
+        )
+        let move = AppleMotion.spring(
+            keyPath: "transform",
+            from: start,
+            to: CATransform3DIdentity,
+            dampingRatio: 0.86,
+            response: 0.42
+        )
+        active.transform = CATransform3DIdentity
+        active.add(move, forKey: "guidePageSpring")
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = AppleMotion.duration(0.26)
+        fade.timingFunction = AppleMotion.easeOut
+        active.opacity = 1
+        active.add(fade, forKey: "guidePageFade")
+
+        for label in [guidePageLabel] {
+            label?.wantsLayer = true
+            let f = CABasicAnimation(keyPath: "opacity")
+            f.fromValue = 0.2
+            f.toValue = 1
+            f.duration = AppleMotion.duration(0.3)
+            label?.layer?.add(f, forKey: "labelFade")
+        }
     }
 
     private func toggleShortcutRecording() {
@@ -2626,7 +2985,7 @@ private final class OnboardingContentView: NSView {
             hotkeyValueLabel.stringValue = "Listening…"
             hotkeyHintLabel.stringValue = "Hold ⌘/⌥/⌃/⇧ + a key (e.g. ⌥S). Press Esc to cancel."
             hotkeyHintLabel.textColor = .systemCyan
-            updateStepBadge(step2BadgeView, label: step2BadgeLabel, number: "3", completed: false)
+            updateStepBadge(step2BadgeView, label: step2BadgeLabel, number: "", completed: false)
         } else {
             refreshShortcutUI()
         }
@@ -2644,7 +3003,7 @@ private final class OnboardingContentView: NSView {
             btn.setSelectedAccent(preset == activePreset)
         }
 
-        updateStepBadge(step2BadgeView, label: step2BadgeLabel, number: "3", completed: true)
+        updateStepBadge(step2BadgeView, label: step2BadgeLabel, number: "", completed: true)
 
         if let warning = activePreset?.commonUsageWarning {
             hotkeyHintLabel.stringValue = "Tip: \(warning)"
@@ -2658,509 +3017,16 @@ private final class OnboardingContentView: NSView {
         }
     }
 
-    private func makeStepBadge(number: String) -> (NSView, NSTextField) {
-        let badge = NSView()
-        badge.wantsLayer = true
-        badge.layer?.cornerRadius = 13
-        badge.layer?.backgroundColor = NSColor(red: 0.10, green: 0.42, blue: 0.92, alpha: 0.26).cgColor
-        badge.layer?.borderWidth = 0.75
-        badge.layer?.borderColor = NSColor(red: 0.30, green: 0.84, blue: 1.0, alpha: 0.30).cgColor
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        badge.setContentHuggingPriority(.required, for: .horizontal)
-        badge.setContentHuggingPriority(.required, for: .vertical)
-        badge.setContentCompressionResistancePriority(.required, for: .horizontal)
-        badge.setContentCompressionResistancePriority(.required, for: .vertical)
-
-        let badgeLabel = NSTextField(labelWithString: number)
-        badgeLabel.font = .systemFont(ofSize: 13, weight: .bold)
-        badgeLabel.textColor = NSColor(red: 0.30, green: 0.84, blue: 1.0, alpha: 1)
-        badgeLabel.alignment = .center
-        badgeLabel.translatesAutoresizingMaskIntoConstraints = false
-        badge.addSubview(badgeLabel)
-
-        NSLayoutConstraint.activate([
-            badge.widthAnchor.constraint(equalToConstant: 26),
-            badge.heightAnchor.constraint(equalToConstant: 26),
-            badgeLabel.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
-            badgeLabel.centerYAnchor.constraint(equalTo: badge.centerYAnchor)
-        ])
-        return (badge, badgeLabel)
-    }
-
     private func updateStepBadge(_ badge: NSView, label: NSTextField, number: String, completed: Bool) {
-        if completed {
-            label.stringValue = "✓"
-            label.textColor = .systemGreen
-            badge.layer?.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.20).cgColor
-            badge.layer?.borderColor = NSColor.systemGreen.withAlphaComponent(0.50).cgColor
-        } else {
-            label.stringValue = number
-            label.textColor = NSColor(red: 0.30, green: 0.84, blue: 1.0, alpha: 1)
-            badge.layer?.backgroundColor = NSColor(red: 0.10, green: 0.42, blue: 0.92, alpha: 0.26).cgColor
-            badge.layer?.borderColor = NSColor(red: 0.30, green: 0.84, blue: 1.0, alpha: 0.30).cgColor
-        }
-    }
-}
-
-// MARK: - Post-Sign-In "How to Use LoopSearch" Guide
-
-@MainActor
-final class HowToUseWindowController: NSObject, NSWindowDelegate {
-    static let shared = HowToUseWindowController()
-
-    private var window: NSWindow?
-    private var startOverlayHandler: (() -> Void)?
-    private var didLaunchOverlay = false
-    private weak var contentRef: HowToUseContentView?
-
-    func show(justSignedIn: Bool = false, onStartOverlay: (() -> Void)? = nil) {
-        if let onStartOverlay {
-            self.startOverlayHandler = onStartOverlay
-        }
-        didLaunchOverlay = false
-
-        if let existing = window {
-            let view = HowToUseContentView(
-                frame: existing.contentLayoutRect,
-                justSignedIn: justSignedIn,
-                onOpenStudio: { [weak self] in
-                    self?.didLaunchOverlay = true
-                    self?.window?.close()
-                    SettingsWindowController.shared.show()
-                },
-                onClose: { [weak self] tryNow in
-                    self?.didLaunchOverlay = tryNow
-                    self?.window?.close()
-                    if tryNow {
-                        self?.startOverlayHandler?()
-                    }
-                }
-            )
-            existing.contentView = view
-            self.contentRef = view
-            existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            view.animateCardsIn()
-            return
-        }
-
-        let rect = NSRect(x: 0, y: 0, width: 540, height: 616)
-        let win = NSWindow(
-            contentRect: rect,
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        win.title = "How to Use LoopSearch"
-        win.titlebarAppearsTransparent = true
-        win.titleVisibility = .hidden
-        win.isMovableByWindowBackground = true
-        win.isOpaque = false
-        win.backgroundColor = .clear
-        win.hasShadow = true
-        win.level = .floating
-        win.center()
-        win.delegate = self
-        win.isReleasedWhenClosed = false
-
-        let view = HowToUseContentView(
-            frame: rect,
-            justSignedIn: justSignedIn,
-            onOpenStudio: { [weak self] in
-                self?.didLaunchOverlay = true
-                self?.window?.close()
-                SettingsWindowController.shared.show()
-            },
-            onClose: { [weak self] tryNow in
-                self?.didLaunchOverlay = tryNow
-                self?.window?.close()
-                if tryNow {
-                    self?.startOverlayHandler?()
-                }
-            }
-        )
-        win.contentView = view
-        self.contentRef = view
-        win.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        self.window = win
-        view.animateCardsIn()
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        contentRef?.stopPolling()
-        if !didLaunchOverlay {
-            NotificationCenter.default.post(name: .loopSearchGuideClosed, object: nil)
-        }
-        didLaunchOverlay = false
-    }
-}
-
-@MainActor
-private final class HowToUseContentView: NSView {
-    private let justSignedIn: Bool
-    private let onOpenStudio: () -> Void
-    private let onClose: (Bool) -> Void
-    private var permissionBanner: NSView?
-    private var permissionLabel: NSTextField?
-    private var guideCards: [NSView] = []
-    nonisolated(unsafe) private var permPollTimer: Timer?
-
-    init(
-        frame frameRect: NSRect,
-        justSignedIn: Bool,
-        onOpenStudio: @escaping () -> Void,
-        onClose: @escaping (Bool) -> Void
-    ) {
-        self.justSignedIn = justSignedIn
-        self.onOpenStudio = onOpenStudio
-        self.onClose = onClose
-        super.init(frame: frameRect)
-        setupUI()
-        startPermissionPollingIfNeeded()
-    }
-
-    deinit {
-        permPollTimer?.invalidate()
-    }
-
-    func animateCardsIn() {
-        AppleMotion.staggeredCardsReveal(guideCards, baseDelay: 0.03, stepDelay: 0.042)
-    }
-
-    func stopPolling() {
-        permPollTimer?.invalidate()
-        permPollTimer = nil
-    }
-
-    private func startPermissionPollingIfNeeded() {
-        guard permissionBanner != nil, !CGPreflightScreenCaptureAccess() else { return }
-        permPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard CGPreflightScreenCaptureAccess() else { return }
-                self?.permissionLabel?.stringValue = "✓ Screen Recording permission granted!"
-                self?.permissionLabel?.textColor = .systemGreen
-                self?.stopPolling()
-            }
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func setupUI() {
-        let card = LiquidGlassSurfaceView(
-            cornerRadius: 24,
-            style: .regular,
-            tintColor: NSColor(red: 0.026, green: 0.034, blue: 0.072, alpha: 0.92),
-            lightTintColor: NSColor(white: 0.96, alpha: 0.94)
-        )
-        card.horizonGlowIntensity = 0.88
-        card.horizonPoolHeightFraction = 0.42
-        card.horizonRimStrength = 1.20
-        card.horizonWellView.setContinuousWaveEnabled(true)
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
-        NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: leadingAnchor),
-            card.trailingAnchor.constraint(equalTo: trailingAnchor),
-            card.topAnchor.constraint(equalTo: topAnchor),
-            card.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.contentContainer.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: card.contentContainer.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: card.contentContainer.topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(equalTo: card.contentContainer.bottomAnchor, constant: -20)
-        ])
-
-        // Header
-        let logo = LoopBrandLogoView(size: 40)
-        let titleText = justSignedIn ? "You're Signed In!" : "How to Use LoopSearch"
-        let title = NSTextField(labelWithString: titleText)
-        title.font = .systemFont(ofSize: 20, weight: .bold)
-        title.textColor = .labelColor
-
-        let signedDetail: String = {
-            if justSignedIn, let session = FirebaseAuthService.shared.session {
-                let name = session.effectiveDisplayName
-                return session.email.isEmpty
-                    ? "Welcome, \(name). Here is how to search anything on your screen."
-                    : "Signed in as \(name) (\(session.email)). Here is how to get started."
-            }
-            return "Circle, box, tap, or extract text from anything on your Mac."
-        }()
-        let subtitle = NSTextField(wrappingLabelWithString: signedDetail)
-        subtitle.font = .systemFont(ofSize: 12.5, weight: .regular)
-        subtitle.textColor = .secondaryLabelColor
-
-        let titleCol = NSStackView(views: [title, subtitle])
-        titleCol.orientation = .vertical
-        titleCol.alignment = .leading
-        titleCol.spacing = 2
-
-        let header = NSStackView(views: [logo, titleCol])
-        header.orientation = .horizontal
-        header.alignment = .centerY
-        header.spacing = 12
-        stack.addArrangedSubview(header)
-        header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        let hotkey = AppSettings.shared.activeHotkeyDisplayString
-
-        // 4 Clear How-To Cards
-        let steps: [(symbol: String, title: String, body: String, badge: String)] = [
-            (
-                "command.square.fill",
-                "1. Launch From Any App",
-                "Press \(hotkey) anywhere, or click LoopSearch in your Dock or top-right menu bar.",
-                hotkey
-            ),
-            (
-                "lasso.sparkles",
-                "2. Select Anything on Screen",
-                "Draw a freehand loop or box, click a window/object in Tap mode, or drag over text to copy it.",
-                "1 Box • 2 Loop • 3 Tap • 4 OCR"
-            ),
-            (
-                "sparkle.magnifyingglass",
-                "3. Search, Copy Text, or Ask AI",
-                "Send your selection to Google Lens, Google, Perplexity, Bing, or Ask AI — or copy OCR text in one click.",
-                "Lens • OCR • Ask AI"
-            ),
-            (
-                "slider.horizontal.3",
-                "4. Always Accessible & Customizable",
-                "If windows close or Screen Recording asks to Quit & Reopen, LoopSearch stays in Dock & Menu Bar. Press ⌘, for Studio.",
-                "Dock • Menu Bar • ⌘,"
-            )
-        ]
-
-        guideCards = []
-        for step in steps {
-            let rowCard = makeGuideCard(
-                symbol: step.symbol,
-                title: step.title,
-                body: step.body,
-                badgeText: step.badge
-            )
-            stack.addArrangedSubview(rowCard)
-            rowCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            guideCards.append(rowCard)
-        }
-
-        // Optional Screen Recording Banner if not granted yet
-        if !CGPreflightScreenCaptureAccess() {
-            let banner = makeSettingsGlassCard(cornerRadius: 12)
-            banner.heightAnchor.constraint(equalToConstant: 46).isActive = true
-
-            let label = NSTextField(labelWithString: "Screen Recording access is needed before your first capture.")
-            label.font = .systemFont(ofSize: 11.5, weight: .medium)
-            label.textColor = .systemOrange
-            self.permissionLabel = label
-
-            let grantBtn = LiquidGlassButton(
-                symbol: "lock.open.display",
-                symbolPointSize: 10.5,
-                symbolWeight: .semibold,
-                title: "Grant Access",
-                tooltip: "Open macOS Screen Recording permission",
-                height: 26,
-                minWidth: 106,
-                style: .clear,
-                tintColor: NSColor(red: 0.08, green: 0.36, blue: 0.82, alpha: 0.86),
-                lightTintColor: NSColor(red: 0.12, green: 0.44, blue: 0.94, alpha: 0.92),
-                foregroundColor: .white,
-                font: .systemFont(ofSize: 11, weight: .semibold)
-            ) { [weak self] in
-                let ok = CGRequestScreenCaptureAccess()
-                self?.permissionLabel?.stringValue = ok
-                    ? "✓ Screen Recording permission granted!"
-                    : "Enable LoopSearch in System Settings → Screen Recording."
-                self?.permissionLabel?.textColor = ok ? .systemGreen : .systemOrange
-                if !ok, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                    NSWorkspace.shared.open(url)
-                }
-            }
-
-            let spacer = NSView()
-            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-            let bRow = NSStackView(views: [label, spacer, grantBtn])
-            bRow.orientation = .horizontal
-            bRow.alignment = .centerY
-            bRow.spacing = 8
-            bRow.translatesAutoresizingMaskIntoConstraints = false
-            banner.contentContainer.addSubview(bRow)
-            NSLayoutConstraint.activate([
-                bRow.leadingAnchor.constraint(equalTo: banner.contentContainer.leadingAnchor, constant: 12),
-                bRow.trailingAnchor.constraint(equalTo: banner.contentContainer.trailingAnchor, constant: -12),
-                bRow.centerYAnchor.constraint(equalTo: banner.contentContainer.centerYAnchor)
-            ])
-            self.permissionBanner = banner
-            stack.addArrangedSubview(banner)
-            banner.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            guideCards.append(banner)
-        }
-
-        let vSpacer = NSView()
-        vSpacer.setContentHuggingPriority(.defaultLow, for: .vertical)
-        stack.addArrangedSubview(vSpacer)
-
-        // Footer Actions
-        let studioBtn = LiquidGlassButton(
-            symbol: "slider.horizontal.3",
-            symbolPointSize: 11,
-            symbolWeight: .medium,
-            title: "Studio Settings",
-            tooltip: "Open LoopSearch Studio",
-            height: 30,
-            minWidth: 122,
-            style: .clear,
-            foregroundColor: .labelColor,
-            font: .systemFont(ofSize: 12, weight: .medium)
-        ) { [weak self] in
-            self?.onOpenStudio()
-        }
-
-        let gotItBtn = LiquidGlassButton(
-            title: "Got It",
-            tooltip: "Close this guide",
-            height: 30,
-            minWidth: 78,
-            style: .clear,
-            foregroundColor: .labelColor,
-            font: .systemFont(ofSize: 12, weight: .semibold)
-        ) { [weak self] in
-            self?.onClose(false)
-        }
-
-        let tryNowBtn = LiquidGlassButton(
-            symbol: "sparkles",
-            symbolPointSize: 11.5,
-            symbolWeight: .semibold,
-            title: "Try LoopSearch Now",
-            tooltip: "Launch selection overlay right now",
-            height: 30,
-            minWidth: 162,
-            style: .clear,
-            tintColor: NSColor(red: 0.08, green: 0.38, blue: 0.86, alpha: 0.88),
-            lightTintColor: NSColor(red: 0.12, green: 0.44, blue: 0.94, alpha: 0.94),
-            foregroundColor: .white,
-            font: .systemFont(ofSize: 12, weight: .semibold)
-        ) { [weak self] in
-            self?.onClose(true)
-        }
-
-        let hSpacer = NSView()
-        hSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let footer = NSStackView(views: [studioBtn, hSpacer, gotItBtn, tryNowBtn])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.spacing = 8
-        stack.addArrangedSubview(footer)
-        footer.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-    }
-
-    private func makeGuideCard(symbol: String, title: String, body: String, badgeText: String) -> NSView {
-        let card = makeSettingsGlassCard(cornerRadius: 14)
-        card.heightAnchor.constraint(greaterThanOrEqualToConstant: 76).isActive = true
-
-        let iconBox = NSView()
-        iconBox.wantsLayer = true
-        iconBox.layer?.cornerRadius = 11
-        iconBox.layer?.backgroundColor = NSColor(red: 0.10, green: 0.42, blue: 0.92, alpha: 0.22).cgColor
-        iconBox.layer?.borderWidth = 0.75
-        iconBox.layer?.borderColor = NSColor(red: 0.30, green: 0.84, blue: 1.0, alpha: 0.30).cgColor
-        iconBox.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            iconBox.widthAnchor.constraint(equalToConstant: 32),
-            iconBox.heightAnchor.constraint(equalToConstant: 32)
-        ])
-
-        let imgView = NSImageView()
-        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .semibold)) {
-            imgView.image = img
-        }
-        imgView.contentTintColor = NSColor(red: 0.34, green: 0.86, blue: 1.0, alpha: 1.0)
-        imgView.translatesAutoresizingMaskIntoConstraints = false
-        iconBox.addSubview(imgView)
-        NSLayoutConstraint.activate([
-            imgView.centerXAnchor.constraint(equalTo: iconBox.centerXAnchor),
-            imgView.centerYAnchor.constraint(equalTo: iconBox.centerYAnchor)
-        ])
-
-        let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        titleLabel.textColor = .labelColor
-
-        let pill = NSView()
-        pill.wantsLayer = true
-        pill.layer?.cornerRadius = 6
-        pill.layer?.backgroundColor = NSColor(red: 0.16, green: 0.48, blue: 0.96, alpha: 0.16).cgColor
-        pill.translatesAutoresizingMaskIntoConstraints = false
-
-        let pillLabel = NSTextField(labelWithString: badgeText)
-        pillLabel.font = .monospacedSystemFont(ofSize: 10, weight: .semibold)
-        pillLabel.textColor = NSColor(red: 0.38, green: 0.84, blue: 1.0, alpha: 0.95)
-        pillLabel.translatesAutoresizingMaskIntoConstraints = false
-        pill.addSubview(pillLabel)
-        NSLayoutConstraint.activate([
-            pillLabel.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 7),
-            pillLabel.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -7),
-            pillLabel.topAnchor.constraint(equalTo: pill.topAnchor, constant: 2),
-            pillLabel.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -2)
-        ])
-
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let topRow = NSStackView(views: [titleLabel, spacer, pill])
-        topRow.orientation = .horizontal
-        topRow.alignment = .centerY
-        topRow.spacing = 8
-
-        let bodyLabel = NSTextField(wrappingLabelWithString: body)
-        bodyLabel.font = .systemFont(ofSize: 11.5, weight: .regular)
-        bodyLabel.textColor = .secondaryLabelColor
-
-        let textCol = NSStackView(views: [topRow, bodyLabel])
-        textCol.orientation = .vertical
-        textCol.alignment = .leading
-        textCol.spacing = 4
-        topRow.widthAnchor.constraint(equalTo: textCol.widthAnchor).isActive = true
-
-        let row = NSStackView(views: [iconBox, textCol])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 12
-        row.translatesAutoresizingMaskIntoConstraints = false
-        card.contentContainer.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: card.contentContainer.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: card.contentContainer.trailingAnchor, constant: -14),
-            row.topAnchor.constraint(equalTo: card.contentContainer.topAnchor, constant: 10),
-            row.bottomAnchor.constraint(equalTo: card.contentContainer.bottomAnchor, constant: -10)
-        ])
-
-        return card
+        _ = (badge, number, completed)
+        label.isHidden = true
     }
 }
 
 // MARK: - About LoopSearch Window ("Not affiliated with Google")
 
 @MainActor
-final class AboutWindowController: NSObject {
+final class AboutWindowController: NSObject, NSWindowDelegate {
     static let shared = AboutWindowController()
 
     private var window: NSWindow?
@@ -3198,7 +3064,7 @@ final class AboutWindowController: NSObject {
             return
         }
 
-        let rect = NSRect(x: 0, y: 0, width: 404, height: 376)
+        let rect = NSRect(x: 0, y: 0, width: 470, height: 376)
         let win = NSWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -3214,6 +3080,7 @@ final class AboutWindowController: NSObject {
         win.hasShadow = true
         win.level = .floating
         win.center()
+        win.delegate = self
         win.isReleasedWhenClosed = false
 
         let card = LiquidGlassSurfaceView(
@@ -3256,6 +3123,39 @@ final class AboutWindowController: NSObject {
         credit.textColor = NSColor(red: 0.42, green: 0.82, blue: 1.0, alpha: 1.0)
 
         let supportButtons = makeSupportButtonsRow(compact: true)
+        supportButtons.spacing = 5
+
+        let discordBtn = LiquidGlassButton(
+            symbol: "bubble.left.and.bubble.right.fill",
+            symbolPointSize: 9.5,
+            symbolWeight: .semibold,
+            title: "Discord",
+            tooltip: "Join the LoopSearch Discord community",
+            height: 24,
+            style: .clear,
+            foregroundColor: NSColor(red: 0.70, green: 0.73, blue: 1.0, alpha: 0.98),
+            font: .systemFont(ofSize: 10.5, weight: .semibold)
+        ) {
+            NSWorkspace.shared.open(AppSettings.discordCommunityURL)
+        }
+
+        let telegramBtn = LiquidGlassButton(
+            symbol: "paperplane.fill",
+            symbolPointSize: 9.5,
+            symbolWeight: .semibold,
+            title: "Telegram",
+            tooltip: "Join the LoopSearch Telegram community",
+            height: 24,
+            style: .clear,
+            foregroundColor: NSColor(red: 0.31, green: 0.78, blue: 1.0, alpha: 0.98),
+            font: .systemFont(ofSize: 10.5, weight: .semibold)
+        ) {
+            NSWorkspace.shared.open(AppSettings.telegramCommunityURL)
+        }
+
+        supportButtons.addArrangedSubview(discordBtn)
+        supportButtons.addArrangedSubview(telegramBtn)
+        supportButtons.widthAnchor.constraint(greaterThanOrEqualToConstant: 410).isActive = true
 
         let checkUpdatesBtn = LiquidGlassButton(
             symbol: "arrow.triangle.2.circlepath",
@@ -3312,12 +3212,19 @@ final class AboutWindowController: NSObject {
         self.window = win
         AppleMotion.staggeredCardsReveal([logo, name, credit, desc, supportButtons, checkUpdatesBtn], baseDelay: 0.02, stepDelay: 0.03)
     }
+
+    func windowWillClose(_ notification: Notification) {
+        window?.contentView = nil
+        checkUpdatesBtnRef = nil
+        updateStatusLabelRef = nil
+        window = nil
+    }
 }
 
 // MARK: - Rate & Feature Suggestion Window (Auto-Prompt after 5 Uses + Menu Action)
 
 @MainActor
-final class FeedbackWindowController {
+final class FeedbackWindowController: NSObject, NSWindowDelegate {
     static let shared = FeedbackWindowController()
 
     private var window: NSWindow?
@@ -3330,7 +3237,9 @@ final class FeedbackWindowController {
     private var isAutomaticPrompt = false
     private var onToastCallback: ((String) -> Void)?
 
-    private init() {}
+    private override init() {
+        super.init()
+    }
 
     func show(isAutomaticMilestone: Bool, onToast: ((String) -> Void)? = nil) {
         self.isAutomaticPrompt = isAutomaticMilestone
@@ -3359,6 +3268,7 @@ final class FeedbackWindowController {
         win.isOpaque = false
         win.backgroundColor = .clear
         win.isReleasedWhenClosed = false
+        win.delegate = self
         win.center()
 
         win.onKeyDown = { [weak self] event in
@@ -3652,6 +3562,14 @@ final class FeedbackWindowController {
             AppSettings.shared.markFeedbackPromptDeferred()
         }
         window?.orderOut(nil)
+        window?.contentView = nil
+        onToastCallback = nil
+        window = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window?.contentView = nil
+        onToastCallback = nil
         window = nil
     }
 }

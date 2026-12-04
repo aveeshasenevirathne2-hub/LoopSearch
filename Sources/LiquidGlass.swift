@@ -1711,7 +1711,7 @@ final class LiquidGlassButton: NSView {
 
         surface.contentContainer.addSubview(stack)
         translatesAutoresizingMaskIntoConstraints = false
-        setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -1726,7 +1726,7 @@ final class LiquidGlassButton: NSView {
             let hPad: CGFloat = symbol != nil && !title.isEmpty ? 9 : 11
             stack.setContentHuggingPriority(.required, for: .horizontal)
             let hugWidth = widthAnchor.constraint(equalTo: stack.widthAnchor, constant: hPad * 2)
-            hugWidth.priority = .defaultHigh
+            hugWidth.priority = NSLayoutConstraint.Priority(999)
             NSLayoutConstraint.activate([
                 heightAnchor.constraint(equalToConstant: height),
                 stack.leadingAnchor.constraint(greaterThanOrEqualTo: surface.contentContainer.leadingAnchor, constant: hPad),

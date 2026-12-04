@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import TelemetryDeck
 
 // MARK: - LoopSearch AI Pack  (v2.0)
 // 5 new features: Ask Anything · Find Font · Find Color Palette · Code Detective · Screenshot→Markdown
@@ -88,6 +89,7 @@ enum AIPackService {
                   let content = candidates.first?["content"] as? [String: Any],
                   let parts = content["parts"] as? [[String: Any]],
                   let text = parts.first?["text"] as? String else { return nil }
+            TelemetryDeck.signal("AI.executed")
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             return nil

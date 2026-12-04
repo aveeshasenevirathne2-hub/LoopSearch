@@ -1460,6 +1460,27 @@ private final class OverlayCanvasView: NSView {
     private func playEntryAnimations() {
         layoutSubtreeIfNeeded()
         let showStars = AppSettings.shared.showAmbientStars
+        wantsLayer = true
+
+        // The desktop backdrop arrives as a single, restrained 180ms settle.
+        if let rootLayer = layer {
+            rootLayer.opacity = 0.0
+            rootLayer.transform = CATransform3DMakeScale(1.015, 1.015, 1.0)
+            let backdropFade = CABasicAnimation(keyPath: "opacity")
+            backdropFade.fromValue = 0.0
+            backdropFade.toValue = 1.0
+            backdropFade.duration = AppleMotion.duration(0.18)
+            backdropFade.timingFunction = AppleMotion.easeOut
+            let backdropZoom = CABasicAnimation(keyPath: "transform.scale")
+            backdropZoom.fromValue = 1.015
+            backdropZoom.toValue = 1.0
+            backdropZoom.duration = AppleMotion.duration(0.18)
+            backdropZoom.timingFunction = AppleMotion.easeOut
+            rootLayer.opacity = 1.0
+            rootLayer.transform = CATransform3DIdentity
+            rootLayer.add(backdropFade, forKey: "overlayBackdropFadeIn")
+            rootLayer.add(backdropZoom, forKey: "overlayBackdropZoomIn")
+        }
 
         // 1. Desktop focus settle (physics spring + ease-out rounded corners)
         let cornerAnim = CABasicAnimation(keyPath: "cornerRadius")
@@ -1560,13 +1581,13 @@ private final class OverlayCanvasView: NSView {
         stopDisplayLink()
 
         // Smooth ease-in release back to desktop
-        let exitDuration = AppleMotion.duration(0.24)
+        let exitDuration = AppleMotion.duration(0.18)
         let expand = CABasicAnimation(keyPath: "transform.scale")
         expand.fromValue = screenFrameLayer.presentation()?.value(forKeyPath: "transform.scale") ?? 1.0
-        expand.toValue = 1.008
+        expand.toValue = 1.015
         expand.duration = exitDuration
         expand.timingFunction = AppleMotion.easeIn
-        screenFrameLayer.transform = CATransform3DMakeScale(1.008, 1.008, 1)
+        screenFrameLayer.transform = CATransform3DMakeScale(1.015, 1.015, 1)
         screenFrameLayer.add(expand, forKey: "exitExpand")
 
         let cornerOut = CABasicAnimation(keyPath: "cornerRadius")
@@ -2401,22 +2422,32 @@ private final class OverlayCanvasView: NSView {
             )
             let startXform = AppleMotion.centeredTransform(
                 bounds: sheet.bounds,
-                scale: 0.91,
-                translation: delta
+                scale: 0.94,
+                translation: CGPoint(x: delta.x, y: delta.y + 10)
             )
             let spring = AppleMotion.spring(
                 keyPath: "transform",
                 from: startXform,
                 to: CATransform3DIdentity,
-                dampingRatio: 0.84,
-                response: 0.48
+                dampingRatio: 0.78,
+                response: 0.42
             )
             sheetLayer.transform = CATransform3DIdentity
             sheetLayer.add(spring, forKey: "sheetSpring")
+            let outerGlow = CABasicAnimation(keyPath: "shadowOpacity")
+            outerGlow.fromValue = 0.0
+            outerGlow.toValue = 0.42
+            outerGlow.duration = AppleMotion.duration(0.32)
+            outerGlow.timingFunction = AppleMotion.easeOut
+            sheetLayer.shadowColor = NSColor.systemCyan.withAlphaComponent(0.5).cgColor
+            sheetLayer.shadowRadius = 18
+            sheetLayer.shadowOffset = .zero
+            sheetLayer.shadowOpacity = 0.42
+            sheetLayer.add(outerGlow, forKey: "sheetOuterGlow")
         }
         sheet.playEntranceCascade()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = AppleMotion.duration(0.28)
+            ctx.duration = AppleMotion.duration(0.24)
             ctx.timingFunction = AppleMotion.easeOut
             sheet.animator().alphaValue = 1.0
         }

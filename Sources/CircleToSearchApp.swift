@@ -19,10 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let toastController = ToastWindowController()
     private let menuBarArrowController = MenuBarArrowCalloutController()
     private var isOverlayOpen = false
-    private var lastObservedSignedInState = FirebaseAuthService.shared.isSignedIn
     nonisolated(unsafe) private var settingsObserver: NSObjectProtocol?
     nonisolated(unsafe) private var reopenHistoryObserver: NSObjectProtocol?
-    nonisolated(unsafe) private var authObserver: NSObjectProtocol?
     nonisolated(unsafe) private var guideClosedObserver: NSObjectProtocol?
     nonisolated(unsafe) private var updateObserver: NSObjectProtocol?
     private var lastToastedUpdateVersion: String?
@@ -43,9 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openHowToUse() {
-        HowToUseWindowController.shared.show(justSignedIn: false) { [weak self] in
-            self?.triggerCircleToSearch()
-        }
+        openOnboarding()
     }
 
     @objc private func openAbout() {
@@ -77,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Analytics.start()
         AppSettings.shared.applyAppAppearance()
         AppSettings.shared.applyDockPolicy()
         ScreenCaptureService.prewarm()
@@ -124,57 +121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        authObserver = NotificationCenter.default.addObserver(
-            forName: .loopSearchAuthChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.rebuildMenu()
-                let isNowSignedIn = FirebaseAuthService.shared.isSignedIn
-                if !self.lastObservedSignedInState && isNowSignedIn {
-                    self.lastObservedSignedInState = true
-                    if !AppSettings.shared.hasSeenHowToUseGuide {
-                        AppSettings.shared.hasSeenHowToUseGuide = true
-                        AppSettings.shared.hasCompletedOnboarding = true
-                        OnboardingWindowController.shared.dismiss()
-                        HowToUseWindowController.shared.show(justSignedIn: true) { [weak self] in
-                            self?.triggerCircleToSearch()
-                        }
-                    }
-                } else {
-                    self.lastObservedSignedInState = isNowSignedIn
-                }
-            }
-        }
-
-        Task { @MainActor [weak self] in
-            let wasSignedIn = FirebaseAuthService.shared.isSignedIn
-            await FirebaseAuthService.shared.restoreAndSyncOnLaunch()
-            self?.rebuildMenu()
-            if wasSignedIn && !FirebaseAuthService.shared.isSignedIn {
-                self?.toastController.show(message: "Session expired — please sign in with Google", duration: 3.0)
-                OnboardingWindowController.shared.show { [weak self] in
-                    self?.triggerCircleToSearch()
-                }
-            }
-        }
-
-        if !FirebaseAuthService.shared.isSignedIn || !AppSettings.shared.hasCompletedOnboarding {
-            OnboardingWindowController.shared.show { [weak self] in
-                self?.triggerCircleToSearch()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
-                self?.showMenuBarArrowPointer(message: "LoopSearch lives here in your Menu Bar")
-            }
-        } else {
-            toastController.show(
-                message: "LoopSearch ready — press \(AppSettings.shared.activeHotkeyDisplayString)",
-                duration: 2.8
-            )
-        }
-
         if AppSettings.shared.autoCheckForUpdates {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 3_500_000_000)
@@ -214,12 +160,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            if !AppSettings.shared.hasCompletedOnboarding {
+                AppSettings.shared.hasCompletedOnboarding = true
+                OnboardingWindowController.shared.show {
+                    self.triggerCircleToSearch()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                    self.showMenuBarArrowPointer(message: "LoopSearch lives here in your Menu Bar")
+                }
+            } else {
+                self.toastController.show(
+                    message: "LoopSearch ready — press \(AppSettings.shared.activeHotkeyDisplayString)",
+                    duration: 2.8
+                )
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !isOverlayOpen else { return true }
         if !flag {
-            if !FirebaseAuthService.shared.isSignedIn || !AppSettings.shared.hasCompletedOnboarding {
+            if !AppSettings.shared.hasCompletedOnboarding {
                 openOnboarding()
             } else {
                 openSettings()
@@ -234,9 +198,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let reopenHistoryObserver {
             NotificationCenter.default.removeObserver(reopenHistoryObserver)
-        }
-        if let authObserver {
-            NotificationCenter.default.removeObserver(authObserver)
         }
         if let guideClosedObserver {
             NotificationCenter.default.removeObserver(guideClosedObserver)
@@ -282,9 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        let triggerTitle = FirebaseAuthService.shared.isSignedIn
-            ? "Start LoopSearch (\(AppSettings.shared.activeHotkeyDisplayString))"
-            : "Sign In with Google to Start LoopSearch"
+        let triggerTitle = "Start LoopSearch (\(AppSettings.shared.activeHotkeyDisplayString))"
         let triggerItem = NSMenuItem(
             title: triggerTitle,
             action: #selector(triggerFromMenu),
@@ -300,35 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         clipboardItem.target = self
         menu.addItem(clipboardItem)
-
-        if let session = FirebaseAuthService.shared.session {
-            let accountMenu = NSMenu()
-            if !session.email.isEmpty {
-                let emailItem = NSMenuItem(title: session.email, action: nil, keyEquivalent: "")
-                emailItem.isEnabled = false
-                accountMenu.addItem(emailItem)
-                accountMenu.addItem(.separator())
-            }
-            let switchItem = NSMenuItem(title: "Switch Google Account…", action: #selector(switchGoogleAccount), keyEquivalent: "")
-            switchItem.target = self
-            accountMenu.addItem(switchItem)
-
-            let signOutItem = NSMenuItem(title: "Sign Out", action: #selector(signOutGoogleAccount), keyEquivalent: "")
-            signOutItem.target = self
-            accountMenu.addItem(signOutItem)
-
-            let accountRoot = NSMenuItem(title: "Account: \(session.effectiveDisplayName)", action: nil, keyEquivalent: "")
-            accountRoot.submenu = accountMenu
-            menu.addItem(accountRoot)
-        } else {
-            let signInItem = NSMenuItem(
-                title: "Sign In with Google… (Required)",
-                action: #selector(openSignInGate),
-                keyEquivalent: ""
-            )
-            signInItem.target = self
-            menu.addItem(signInItem)
-        }
 
         menu.addItem(.separator())
 
@@ -463,13 +393,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let onboardingItem = NSMenuItem(title: "Welcome Setup Guide...", action: #selector(openOnboarding), keyEquivalent: "")
+        let onboardingItem = NSMenuItem(title: "Guide & Setup...", action: #selector(openOnboarding), keyEquivalent: "")
         onboardingItem.target = self
         menu.addItem(onboardingItem)
-
-        let howToUseItem = NSMenuItem(title: "How to Use LoopSearch…", action: #selector(openHowToUse), keyEquivalent: "")
-        howToUseItem.target = self
-        menu.addItem(howToUseItem)
 
         let aboutItem = NSMenuItem(title: "About LoopSearch", action: #selector(openAbout), keyEquivalent: "")
         aboutItem.target = self
@@ -524,32 +450,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func openSignInGate() {
-        OnboardingWindowController.shared.show { [weak self] in
-            self?.triggerCircleToSearch()
-        }
-    }
-
-    @objc private func switchGoogleAccount() {
-        Task { @MainActor [weak self] in
-            let ok = await FirebaseAuthService.shared.signInWithGoogle()
-            if ok, let email = FirebaseAuthService.shared.session?.email {
-                self?.toastController.show(message: "Signed in as \(email)")
-            } else if let err = FirebaseAuthService.shared.lastAuthError {
-                self?.toastController.show(message: err, duration: 3.2)
-            }
-        }
-    }
-
-    @objc private func signOutGoogleAccount() {
-        FirebaseAuthService.shared.signOut()
-        rebuildMenu()
-        toastController.show(message: "Signed out of Google Account")
-        OnboardingWindowController.shared.show { [weak self] in
-            self?.triggerCircleToSearch()
-        }
-    }
-
     @objc private func selectHotkeyPreset(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
               let preset = HotkeyPreset(rawValue: raw) else { return }
@@ -600,7 +500,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func searchClipboardImage() {
-        guard ensureSignedInOrPrompt() else { return }
         let pb = NSPasteboard.general
         guard let nsImage = NSImage(pasteboard: pb) else {
             toastController.show(message: "Copy an image or screenshot to clipboard first", duration: 2.8)
@@ -611,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             toastController.show(message: "Clipboard does not contain a readable image", duration: 2.8)
             return
         }
+        Analytics.signal("capture.started", parameters: ["mode": AppSettings.shared.selectionMode.rawValue])
         let screen = ScreenCaptureService.activeScreen()
         Task { [weak self] in
             guard let self else { return }
@@ -633,7 +533,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func reopenHistoryEntry(at index: Int) {
-        guard ensureSignedInOrPrompt() else { return }
         let items = CaptureHistoryStore.shared.items
         guard items.indices.contains(index) else { return }
         let entry = items[index]
@@ -740,8 +639,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        guard ensureSignedInOrPrompt() else { return }
-
         let screen = ScreenCaptureService.activeScreen()
         Task { [weak self] in
             guard let self else { return }
@@ -766,17 +663,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @discardableResult
-    private func ensureSignedInOrPrompt() -> Bool {
-        guard FirebaseAuthService.shared.isSignedIn else {
-            toastController.show(message: "Sign in with Google is required to use LoopSearch", duration: 3.0)
-            OnboardingWindowController.shared.show { [weak self] in
-                self?.triggerCircleToSearch()
-            }
-            return false
-        }
-        return true
-    }
 }
 
 @MainActor

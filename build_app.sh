@@ -7,7 +7,7 @@ cd "$SCRIPT_DIR"
 echo "Building LoopSearch (release, macOS 14+ universal)..."
 ARCH_FLAGS=()
 if [[ "${SWIFT_UNIVERSAL:-1}" == "1" ]]; then
-    ARCH_FLAGS=(--arch arm64 --arch x86_64)
+    ARCH_FLAGS=(--arch arm64)
 fi
 
 swift build -c release "${ARCH_FLAGS[@]}" \
